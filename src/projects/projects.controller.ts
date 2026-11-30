@@ -6,12 +6,12 @@ import {
   Delete,
   Body,
   Param,
-  Headers,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiParam, ApiHeader } from '@nestjs/swagger';
 import { ProjectsService } from './projects.service.js';
 import { CreateProjectDto } from './dto/create-project.dto.js';
 import { UpdateProjectDto } from './dto/update-project.dto.js';
+import { TenantId } from '../common/tenant/tenant.decorator.js';
 
 /**
  * ProjectsController
@@ -28,7 +28,7 @@ export class ProjectsController {
   @Get()
   @ApiOperation({ summary: 'Retrieve all dedicated project cards' })
   @ApiHeader({ name: 'x-user-id', required: false })
-  async findAll(@Headers('x-user-id') userId?: string) {
+  async findAll(@TenantId('x-user-id') userId?: string) {
     return await this.projectsService.findAll(userId);
   }
 
@@ -40,7 +40,7 @@ export class ProjectsController {
   @ApiHeader({ name: 'x-user-id', required: false })
   async create(
     @Body() createProjectDto: CreateProjectDto,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.projectsService.create(createProjectDto, userId);
   }
@@ -51,7 +51,10 @@ export class ProjectsController {
   @Patch(':id/settle')
   @ApiOperation({ summary: 'Complete and archive a project card' })
   @ApiParam({ name: 'id', description: 'Project ID' })
-  async settle(@Param('id') id: string, @Headers('x-user-id') userId?: string) {
+  async settle(
+    @Param('id') id: string,
+    @TenantId('x-user-id') userId?: string,
+  ) {
     return await this.projectsService.settle(id, userId);
   }
 
@@ -62,7 +65,10 @@ export class ProjectsController {
   @ApiOperation({ summary: 'Resume a completed project back to active' })
   @ApiParam({ name: 'id', description: 'Project ID' })
   @ApiHeader({ name: 'x-user-id', required: false })
-  async resume(@Param('id') id: string, @Headers('x-user-id') userId?: string) {
+  async resume(
+    @Param('id') id: string,
+    @TenantId('x-user-id') userId?: string,
+  ) {
     return await this.projectsService.resume(id, userId);
   }
 
@@ -74,7 +80,7 @@ export class ProjectsController {
   @ApiParam({ name: 'id', description: 'Project ID' })
   async release(
     @Param('id') id: string,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.projectsService.release(id, userId);
   }
@@ -89,7 +95,7 @@ export class ProjectsController {
   async updateSpent(
     @Param('id') id: string,
     @Body('spentAmount') spentAmount: number,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.projectsService.updateSpentAmount(
       id,
@@ -108,7 +114,7 @@ export class ProjectsController {
   async update(
     @Param('id') id: string,
     @Body() updateProjectDto: UpdateProjectDto,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.projectsService.update(id, updateProjectDto, userId);
   }
@@ -119,7 +125,10 @@ export class ProjectsController {
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a project card' })
   @ApiParam({ name: 'id', description: 'Project ID' })
-  async remove(@Param('id') id: string, @Headers('x-user-id') userId?: string) {
+  async remove(
+    @Param('id') id: string,
+    @TenantId('x-user-id') userId?: string,
+  ) {
     return await this.projectsService.remove(id, userId);
   }
 }

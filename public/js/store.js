@@ -38,6 +38,26 @@ const LocalVault = {
   },
 };
 
+function normalizeProjectAmounts(snapshot) {
+  const targetAmount = Number(
+    (parseFloat(snapshot.target_amount) || 0).toFixed(2),
+  );
+  const spentAmount =
+    typeof getProjectSpentAmount === 'function'
+      ? getProjectSpentAmount(snapshot)
+      : Number((parseFloat(snapshot.spent_amount) || 0).toFixed(2));
+  return { targetAmount, spentAmount };
+}
+
+async function runWithImageColumnFallback(primaryOp, fallbackOp) {
+  let { error } = await primaryOp();
+  if (error && error.message?.includes('image_')) {
+    ({ error } = await fallbackOp());
+  }
+  if (error) throw new Error(error.message);
+  return true;
+}
+
 /**
  * Adapter 1: Supabase Cloud (PostgreSQL + RLS)
  */
@@ -53,18 +73,14 @@ const SupabaseAdapter = {
   async upsertProject(snapshot, extraFields = {}) {
     if (!this.isAvailable()) return false;
     try {
+      const { targetAmount, spentAmount } = normalizeProjectAmounts(snapshot);
       const { error } = await supabaseClient.from('projects').upsert({
         id: snapshot.id,
         user_id: state.user.id,
         title: snapshot.title,
         icon: 'target',
-        target_amount: Number(
-          (parseFloat(snapshot.target_amount) || 0).toFixed(2),
-        ),
-        spent_amount:
-          typeof getProjectSpentAmount === 'function'
-            ? getProjectSpentAmount(snapshot)
-            : Number((parseFloat(snapshot.spent_amount) || 0).toFixed(2)),
+        target_amount: targetAmount,
+        spent_amount: spentAmount,
         mode:
           snapshot.mode ||
           (snapshot.include_in_budget ? 'budget_deduct' : 'extra'),
@@ -143,26 +159,19 @@ const SupabaseAdapter = {
       date: payload.date,
       note: payload.note || null,
     };
-    let { error } = await supabaseClient
-      .from('records')
-      .insert({
-        ...baseInsert,
-        image_url: payload.image_url || null,
-        image_size_kb: payload.image_size_kb || 0,
-      })
-      .select()
-      .single();
-
-    if (error && error.message?.includes('image_')) {
-      const retry = await supabaseClient
-        .from('records')
-        .insert(baseInsert)
-        .select()
-        .single();
-      error = retry.error;
-    }
-    if (error) throw new Error(error.message);
-    return true;
+    return runWithImageColumnFallback(
+      () =>
+        supabaseClient
+          .from('records')
+          .insert({
+            ...baseInsert,
+            image_url: payload.image_url || null,
+            image_size_kb: payload.image_size_kb || 0,
+          })
+          .select()
+          .single(),
+      () => supabaseClient.from('records').insert(baseInsert).select().single(),
+    );
   },
 
   async updateRecord(id, updatedPayload, nextImageArchived = false) {
@@ -175,27 +184,25 @@ const SupabaseAdapter = {
       date: updatedPayload.date,
       note: updatedPayload.note || null,
     };
-    let { error } = await supabaseClient
-      .from('records')
-      .update({
-        ...baseUpdate,
-        image_url: updatedPayload.image_url || null,
-        image_size_kb: updatedPayload.image_size_kb || 0,
-        image_archived: nextImageArchived,
-      })
-      .eq('id', id)
-      .eq('user_id', state.user.id);
-
-    if (error && error.message?.includes('image_')) {
-      const retry = await supabaseClient
-        .from('records')
-        .update(baseUpdate)
-        .eq('id', id)
-        .eq('user_id', state.user.id);
-      error = retry.error;
-    }
-    if (error) throw new Error(error.message);
-    return true;
+    return runWithImageColumnFallback(
+      () =>
+        supabaseClient
+          .from('records')
+          .update({
+            ...baseUpdate,
+            image_url: updatedPayload.image_url || null,
+            image_size_kb: updatedPayload.image_size_kb || 0,
+            image_archived: nextImageArchived,
+          })
+          .eq('id', id)
+          .eq('user_id', state.user.id),
+      () =>
+        supabaseClient
+          .from('records')
+          .update(baseUpdate)
+          .eq('id', id)
+          .eq('user_id', state.user.id),
+    );
   },
 
   async deleteRecord(id) {
@@ -211,9 +218,7 @@ const SupabaseAdapter = {
 
   async setBudget(month, amount) {
     if (!this.isAvailable()) return false;
-    const rowsToUpsert = [
-      { user_id: state.user.id, month, amount },
-    ];
+    const rowsToUpsert = [{ user_id: state.user.id, month, amount }];
     if (month !== 'default') {
       rowsToUpsert.push({ user_id: state.user.id, month: 'default', amount });
     }
@@ -221,6 +226,40 @@ const SupabaseAdapter = {
       .from('budgets')
       .upsert(rowsToUpsert, { onConflict: 'user_id,month' });
     return !error;
+  },
+
+  async listRecords() {
+    if (!this.isAvailable()) return null;
+    const { data, error } = await supabaseClient
+      .from('records')
+      .select('*')
+      .eq('user_id', state.user.id)
+      .order('date', { ascending: false })
+      .order('id', { ascending: false });
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
+  async listProjects() {
+    if (!this.isAvailable()) return null;
+    const { data, error } = await supabaseClient
+      .from('projects')
+      .select('*')
+      .eq('user_id', state.user.id)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
+  async listClaims() {
+    if (!this.isAvailable()) return null;
+    const { data, error } = await supabaseClient
+      .from('claims')
+      .select('*')
+      .eq('user_id', state.user.id)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return data || [];
   },
 };
 
@@ -238,13 +277,7 @@ const LocalApiAdapter = {
     try {
       const isPost = options.apiMethod === 'POST';
       const url = isPost ? '/api/projects' : `/api/projects/${snapshot.id}`;
-      const targetAmount = Number(
-        (parseFloat(snapshot.target_amount) || 0).toFixed(2),
-      );
-      const spentAmount =
-        typeof getProjectSpentAmount === 'function'
-          ? getProjectSpentAmount(snapshot)
-          : Number((parseFloat(snapshot.spent_amount) || 0).toFixed(2));
+      const { targetAmount, spentAmount } = normalizeProjectAmounts(snapshot);
       const body = {
         ...(isPost
           ? { id: snapshot.id, mode: snapshot.mode, month: snapshot.month }
@@ -368,6 +401,24 @@ const LocalApiAdapter = {
     });
     return res.ok;
   },
+
+  async listRecords() {
+    const res = await fetch('/api/records', { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load records');
+    return res.json();
+  },
+
+  async listProjects() {
+    const res = await fetch('/api/projects', { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load projects');
+    return res.json();
+  },
+
+  async listClaims() {
+    const res = await fetch('/api/claims', { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load claims');
+    return res.json();
+  },
 };
 
 // Pluggable Transport Adapter Seam (可替换，方便 Vitest 注入 MemoryAdapter 测试)
@@ -382,6 +433,17 @@ function setLedgerAdapters(customAdapters) {
 function getLedgerAdapters() {
   return activeAdapters;
 }
+
+const ADAPTER_DISPATCH = {
+  'project:upsert': (adapter, payload, opts) =>
+    adapter.upsertProject?.(payload, opts.extraFields || {}, opts),
+  'project:delete': (adapter, payload, opts) =>
+    adapter.deleteProject?.(payload.id, opts),
+  'claim:upsert': (adapter, payload, opts) =>
+    adapter.upsertClaim?.(payload, opts),
+  'claim:delete': (adapter, payload, opts) =>
+    adapter.deleteClaim?.(payload.id, opts),
+};
 
 async function syncEntityThroughAdapters(
   entityType,
@@ -398,39 +460,22 @@ async function syncEntityThroughAdapters(
     return false;
   }
 
-  const methodName =
-    action === 'delete'
-      ? entityType === 'project'
-        ? 'deleteProject'
-        : 'deleteClaim'
-      : entityType === 'project'
-        ? 'upsertProject'
-        : 'upsertClaim';
+  const dispatch = ADAPTER_DISPATCH[`${entityType}:${action}`];
+  if (!dispatch) return false;
 
   let primaryOk = false;
   let anyOk = false;
   let hasSupabase = false;
   for (const adapter of getLedgerAdapters()) {
-    if (typeof adapter[methodName] !== 'function') continue;
     if (adapter.name === 'supabase' && adapter.isAvailable?.()) {
       hasSupabase = true;
     }
-    const ok =
-      action === 'delete'
-        ? await adapter[methodName](entityId, options)
-        : entityType === 'project'
-          ? await adapter[methodName](
-              payload,
-              options.extraFields || {},
-              options,
-            )
-          : await adapter[methodName](payload, options);
+    const ok = await dispatch(adapter, payload, options);
     if (ok) {
       anyOk = true;
       if (adapter.name === 'supabase') primaryOk = true;
     }
   }
-
   const synced = hasSupabase ? primaryOk : anyOk;
   if (synced) {
     removeMetaSync(entityType, entityId);
@@ -455,6 +500,12 @@ const LedgerStore = {
   getAdapters: getLedgerAdapters,
 
   records: {
+    async list() {
+      const adapter = getPrimaryRecordAdapter();
+      if (typeof adapter?.listRecords !== 'function') return [];
+      return (await adapter.listRecords()) || [];
+    },
+
     async create(payload) {
       const adapter = getPrimaryRecordAdapter();
       return adapter.createRecord(payload);
@@ -473,6 +524,12 @@ const LedgerStore = {
   },
 
   projects: {
+    async list() {
+      const adapter = getPrimaryRecordAdapter();
+      if (typeof adapter?.listProjects !== 'function') return [];
+      return (await adapter.listProjects()) || [];
+    },
+
     async upsert(fund, extraFields = {}, options = {}) {
       if (!fund || !fund.id) return false;
       const cleanEntries =
@@ -505,6 +562,12 @@ const LedgerStore = {
   },
 
   claims: {
+    async list() {
+      const adapter = getPrimaryRecordAdapter();
+      if (typeof adapter?.listClaims !== 'function') return [];
+      return (await adapter.listClaims()) || [];
+    },
+
     async upsert(claim, options = {}) {
       if (!claim || !claim.id) return false;
       return syncEntityThroughAdapters('claim', 'upsert', claim, options);

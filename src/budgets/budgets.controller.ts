@@ -1,14 +1,8 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Query,
-  Headers,
-} from '@nestjs/common';
+import { Controller, Get, Post, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { BudgetsService } from './budgets.service.js';
 import { SetBudgetDto } from './dto/set-budget.dto.js';
+import { TenantId } from '../common/tenant/tenant.decorator.js';
 
 @ApiTags('Budgets')
 @Controller('api/budgets')
@@ -20,7 +14,7 @@ export class BudgetsController {
   @ApiQuery({ name: 'month', required: false, example: '2026-10' })
   async getBudget(
     @Query('month') month?: string,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     const targetMonth = month || 'default';
     const budget = await this.budgetsService.getBudget(targetMonth, userId);
@@ -34,7 +28,7 @@ export class BudgetsController {
   @ApiOperation({ summary: 'Set or update monthly budget limit' })
   async setBudget(
     @Body() dto: SetBudgetDto,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     const budget = await this.budgetsService.setBudget(dto, userId);
     return {

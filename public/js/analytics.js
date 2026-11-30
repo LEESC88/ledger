@@ -109,7 +109,13 @@ function renderBudgetTracker() {
     state.currentMonth === 'all' ? getCurrentMonthKey() : state.currentMonth;
   const topUps = getBudgetTopUpTotal(targetMonth);
   const lockedFunds = getLockedSinkingFundAmount(targetMonth);
-  const effectiveBudget = Math.max(0, baseBudget + topUps - lockedFunds);
+  const budgetPool = LedgerDomain.computeBudgetPool({
+    baseBudget,
+    topUps,
+    lockedFunds,
+    totalExpense,
+  });
+  const effectiveBudget = budgetPool.effectiveBudget;
   const sym = state.currency || 'RM';
 
   // Update Formula Row if topups or locked funds exist
@@ -657,7 +663,10 @@ async function saveBlobWithPicker(
   }
 
   // 3. Desktop OS Save File Picker (Chrome / Edge Desktop)
-  if (!preferDirectDownload && typeof window.showSaveFilePicker === 'function') {
+  if (
+    !preferDirectDownload &&
+    typeof window.showSaveFilePicker === 'function'
+  ) {
     try {
       const acceptedExts =
         Array.isArray(extensions) && extensions.length > 0
@@ -1144,7 +1153,15 @@ function buildExportReportData() {
         'Parties',
       ];
   const claimsFriendHeaders = isZh
-    ? ['所属代垫', '日期', '朋友姓名', '分摊金额', '币种', '结算状态', '收款方式']
+    ? [
+        '所属代垫',
+        '日期',
+        '朋友姓名',
+        '分摊金额',
+        '币种',
+        '结算状态',
+        '收款方式',
+      ]
     : [
         'Claim',
         'Date',
@@ -1161,17 +1178,7 @@ function buildExportReportData() {
     ...(claimSummaryRows.length > 0
       ? claimSummaryRows
       : [
-          [
-            isZh ? '暂无代垫账单' : 'No split claims',
-            '',
-            '',
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-          ],
+          [isZh ? '暂无代垫账单' : 'No split claims', '', '', 0, 0, 0, 0, 0, 0],
         ]),
     [],
     [isZh ? '分摊对象收款明细' : 'Split Party Payment Details'],
@@ -1554,7 +1561,9 @@ async function exportToExcel() {
   const saveRes = await saveBlobWithPicker(
     blob,
     defaultFileName,
-    isZh ? 'MonetaX 财务报表 Excel (*.xlsx)' : 'MonetaX Excel Workbook (*.xlsx)',
+    isZh
+      ? 'MonetaX 财务报表 Excel (*.xlsx)'
+      : 'MonetaX Excel Workbook (*.xlsx)',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ['.xlsx'],
     { preferDirectDownload: true },

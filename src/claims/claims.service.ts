@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { TenantRepository } from '../common/tenant/tenant-repository.js';
 import { Claim } from './entities/claim.entity.js';
 import { CreateClaimDto } from './dto/create-claim.dto.js';
 import { UpdateClaimDto } from './dto/update-claim.dto.js';
@@ -16,10 +17,14 @@ import { UpdateClaimDto } from './dto/update-claim.dto.js';
  */
 @Injectable()
 export class ClaimsService {
+  private readonly tenantRepo: TenantRepository<Claim>;
+
   constructor(
     @InjectRepository(Claim)
     private readonly claimRepository: Repository<Claim>,
-  ) {}
+  ) {
+    this.tenantRepo = new TenantRepository(this.claimRepository);
+  }
 
   /**
    * 1. 查询当前用户的所有代垫账单 (findAll)
@@ -29,8 +34,7 @@ export class ClaimsService {
     if (!userId) {
       return [];
     }
-    return await this.claimRepository.find({
-      where: { userId },
+    return await this.tenantRepo.findAll(userId, {
       order: { createdAt: 'DESC' },
     });
   }
@@ -51,9 +55,8 @@ export class ClaimsService {
       amount: f.amount,
       paid: false,
     }));
-    const claim = this.claimRepository.create({
+    return await this.tenantRepo.createAndSave(userId, {
       id,
-      userId,
       title: createClaimDto.title,
       totalAmount: createClaimDto.totalAmount,
       myShare: createClaimDto.myShare,
@@ -61,7 +64,6 @@ export class ClaimsService {
       status: 'active',
       date: createClaimDto.date,
     });
-    return await this.claimRepository.save(claim);
   }
 
   /**

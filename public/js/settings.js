@@ -774,31 +774,9 @@ function calculateStreak(records) {
 
   if (uniqueDates.length === 0) return 0;
 
-  const now = new Date();
-  const today = getLocalDateString(now);
-  const yesterdayDate = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() - 1,
-  );
-  const yesterday = getLocalDateString(yesterdayDate);
-
-  if (uniqueDates[0] !== today && uniqueDates[0] !== yesterday) {
-    return 0;
-  }
-
-  let streak = 1;
-  for (let i = 0; i < uniqueDates.length - 1; i++) {
-    const d1 = parseLocalMidnight(uniqueDates[i]);
-    const d2 = parseLocalMidnight(uniqueDates[i + 1]);
-    if (!d1 || !d2) break;
-    const diffDays = Math.round((d1.getTime() - d2.getTime()) / 86400000);
-    if (diffDays === 1) {
-      streak++;
-    } else {
-      break;
-    }
-  }
+  const today = getLocalDateString(new Date());
+  let streak = LedgerDomain.computeStreak(records, today);
+  if (streak === 0) return 0;
 
   // Synchronize streak with calendar usage days up to the latest active record date
   const latestActiveMidnight = parseLocalMidnight(uniqueDates[0]);

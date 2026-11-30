@@ -8,7 +8,7 @@ import {
 
 export interface TenantScopedEntity extends ObjectLiteral {
   id: string | number;
-  userId: string;
+  userId?: string;
 }
 
 /**

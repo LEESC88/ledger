@@ -496,7 +496,7 @@ async function confirmClaimReceivePayment() {
     saveClaims(state.claims);
     renderClaims();
 
-    await syncClaimToCloud(claim, {
+    await LedgerStore.claims.upsert(claim, {
       apiMethod: 'PATCH',
       apiPath: `/api/claims/${claim.id}/friend/${action.friendIdx}`,
       apiBody: { paid_via: method },
@@ -523,7 +523,7 @@ async function confirmClaimReceivePayment() {
     saveClaims(state.claims);
     renderClaims();
 
-    await syncClaimToCloud(claim, {
+    await LedgerStore.claims.upsert(claim, {
       apiMethod: 'PATCH',
       apiPath: `/api/claims/${claim.id}/settle-all`,
       apiBody: { paid_via: method },
@@ -563,7 +563,7 @@ async function toggleClaimFriendPaid(claimId, friendIdx) {
   saveClaims(state.claims);
   renderClaims();
 
-  await syncClaimToCloud(claim, {
+  await LedgerStore.claims.upsert(claim, {
     apiMethod: 'PATCH',
     apiPath: `/api/claims/${claimId}/friend/${friendIdx}`,
     apiBody: {},
@@ -621,7 +621,7 @@ function deleteClaim(claimId) {
       saveClaims(state.claims);
       renderClaims();
 
-      await deleteClaimInCloud(claimId);
+      await LedgerStore.claims.remove(claimId);
       showToast(isZh ? '已删除待收账单' : 'Claim deleted');
     },
   });
@@ -853,7 +853,7 @@ async function saveEditClaim() {
   triggerHaptic(12);
   showToast(isZh ? '已更新代垫账单' : 'Claim updated');
 
-  await syncClaimToCloud(claim);
+  await LedgerStore.claims.upsert(claim);
 }
 
 function distributeSplitEvenly(
@@ -886,17 +886,16 @@ function distributeSplitEvenly(
 
 function recalcSplitBillMyShare() {
   const total = parseFloat(elements.inputAmount?.value) || 0;
-  let friendsSum = 0;
-  elements.splitFriendsList
-    ?.querySelectorAll('.friend-amount-input')
-    .forEach((inp) => {
-      friendsSum += parseFloat(inp.value) || 0;
-    });
-
-  const isOver = total > 0 ? friendsSum > total + 0.001 : friendsSum > 0.001;
+  const friends = Array.from(
+    elements.splitFriendsList?.querySelectorAll('.friend-amount-input') || [],
+  ).map((inp) => ({ amount: parseFloat(inp.value) || 0 }));
+  const {
+    friendsSum,
+    isOverSum: isOver,
+    myShare: computed,
+  } = LedgerDomain.computeSplitBill(total, friends);
   elements.splitOverSumWarn?.classList.toggle('hidden', !isOver);
 
-  const computed = Math.max(0, Number((total - friendsSum).toFixed(2)));
   if (elements.splitMyShareInput) {
     elements.splitMyShareInput.value =
       total > 0 || friendsSum > 0 ? String(computed) : '';

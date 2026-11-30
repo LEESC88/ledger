@@ -34,13 +34,13 @@ Install and run **MonetaX** directly on your Android phone without needing to ho
 
 ---
 
-## 🆕 What's New in v1.6.2 (Deep-Module Architecture & 15-Test Automated Suite)
+## What's New in v1.6.3 (Architecture Deepening & End-to-End Wiring)
 
-* 🧱 **Unified Persistence Facade (`LedgerStore` · Ports & Adapters)**: Consolidated scattered `supabaseClient` / `fetch` / offline queue writes for `records`, `projects`, `claims`, and `budgets` into [public/js/store.js](public/js/store.js) with pluggable `SupabaseAdapter` and `LocalApiAdapter` seams.
-* 🧮 **Pure Financial Domain & Explicit State (Native ES Modules)**: Extracted zero-DOM pure calculations (`computeMonthlySummary`, `computeBudgetPool`, `computeStreak`, `computeSplitBill`, `computeProjectProgress`) into [public/js/domain.mjs](public/js/domain.mjs) and explicit slice-based state into [public/js/app-state.mjs](public/js/app-state.mjs), all precached by SW `v1.6.2`.
-* 🛡️ **Backend Multi-Tenant Seam (`TenantRepository` + `@TenantId()`)**: Centralized `x-user-id` normalization and TypeORM tenant-scoped queries in `src/common/tenant/`, verified against real `:memory:` SQLite (`better-sqlite3`).
-* ✅ **15 / 15 Automated Vitest Suite**: Added unit & integration coverage across `LedgerDomain`, `LedgerStore`, `AppState`, and `TenantRepository` (`npm test`).
-* 🔐 **v1.6.1 & v1.6.0 Foundation**: GitHub Secrets APK signing, HTTPS-only Android traffic & OTA CDN allowlist, `127.0.0.1` local NestJS loopback binding, modular `4 CSS + 9 JS` frontend, unified 4-sheet Excel (`.xlsx`) & CSV export, and offline `metaQueue` auto-sync.
+* **UI Modules Wired to `LedgerDomain`**: Connected [public/js/domain.mjs](public/js/domain.mjs) pure calculation functions into `sync.js` (monthly summary), `analytics.js` (budget pool), `projects.js` (sinking fund progress), `claims.js` (split bill share), and `settings.js` (logging streak), all precached by SW `v1.6.3`.
+* **Deepened `LedgerStore` Persistence Facade**: Delegated offline draft sync (`syncOfflineDrafts`) to `LedgerStore.records.create()`, added unified `list()` read APIs (`records`, `projects`, `claims`) across `SupabaseAdapter` and `LocalApiAdapter`, and removed redundant middle-man wrappers.
+* **Backend Multi-Tenant Enforcement**: Wired `@TenantId()` across all 4 NestJS controllers (24 routes) and integrated `TenantRepository` into `ProjectsService` and `ClaimsService`, with `TenantScopedEntity` aligned to nullable `userId?: string`.
+* **Codebase Hygiene & Verification**: Removed unused `app-state.mjs` module, deduplicated adapter fallback logic in `store.js`, and verified with `oxlint`, `nest build`, and `vitest` (13/13 passing).
+* **v1.6.2 & v1.6.1 Foundation**: `LedgerStore` (Ports & Adapters), `LedgerDomain` ESM, `TenantRepository` SQLite integration tests, GitHub Secrets APK signing, HTTPS-only Android traffic & OTA CDN allowlist, and `127.0.0.1` local NestJS loopback binding.
 
 ---
 

@@ -6,12 +6,12 @@ import {
   Delete,
   Body,
   Param,
-  Headers,
   ParseIntPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiParam, ApiHeader } from '@nestjs/swagger';
 import { ClaimsService } from './claims.service.js';
 import { CreateClaimDto } from './dto/create-claim.dto.js';
+import { TenantId } from '../common/tenant/tenant.decorator.js';
 import {
   UpdateClaimDto,
   SettleClaimReceiveDto,
@@ -32,7 +32,7 @@ export class ClaimsController {
   @Get()
   @ApiOperation({ summary: 'Retrieve all claims / split bills' })
   @ApiHeader({ name: 'x-user-id', required: false })
-  async findAll(@Headers('x-user-id') userId?: string) {
+  async findAll(@TenantId('x-user-id') userId?: string) {
     return await this.claimsService.findAll(userId);
   }
 
@@ -44,7 +44,7 @@ export class ClaimsController {
   @ApiHeader({ name: 'x-user-id', required: false })
   async create(
     @Body() createClaimDto: CreateClaimDto,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.claimsService.create(createClaimDto, userId);
   }
@@ -59,7 +59,7 @@ export class ClaimsController {
   async update(
     @Param('id') id: string,
     @Body() updateClaimDto: UpdateClaimDto,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.claimsService.update(id, updateClaimDto, userId);
   }
@@ -74,7 +74,7 @@ export class ClaimsController {
   async toggleFriendPaid(
     @Param('id') id: string,
     @Param('index', ParseIntPipe) index: number,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
     @Body() body?: SettleClaimReceiveDto,
   ) {
     return await this.claimsService.toggleFriendPaid(
@@ -93,7 +93,7 @@ export class ClaimsController {
   @ApiParam({ name: 'id', description: 'Claim ID' })
   async settleAll(
     @Param('id') id: string,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
     @Body() body?: SettleClaimReceiveDto,
   ) {
     return await this.claimsService.settleAll(id, userId, body?.paid_via);
@@ -105,7 +105,10 @@ export class ClaimsController {
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a claim' })
   @ApiParam({ name: 'id', description: 'Claim ID' })
-  async remove(@Param('id') id: string, @Headers('x-user-id') userId?: string) {
+  async remove(
+    @Param('id') id: string,
+    @TenantId('x-user-id') userId?: string,
+  ) {
     return await this.claimsService.remove(id, userId);
   }
 }

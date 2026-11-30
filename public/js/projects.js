@@ -89,13 +89,10 @@ function normalizeProjectEntries(rawEntries) {
 
 function getProjectSpentAmount(project) {
   if (!project) return 0;
-  const entries = normalizeProjectEntries(project.entries);
-  if (entries.length > 0) {
-    return Number(
-      entries.reduce((sum, item) => sum + item.amount, 0).toFixed(2),
-    );
-  }
-  return Number((parseFloat(project.spent_amount) || 0).toFixed(2));
+  return LedgerDomain.computeProjectProgress({
+    ...project,
+    entries: normalizeProjectEntries(project.entries),
+  }).spent;
 }
 
 function saveProjects(projects, syncCloudMeta = true) {
@@ -959,16 +956,6 @@ async function syncProjectChangeToCloud(fund, extraFields = {}, options = {}) {
     saveProjects(state.projects, false);
   }
 
-  /**
-   * ============================================================================
-   * STEP-BY-STEP IMPLEMENTATION HINTS (projects.js Spot 1 - 委托给 LedgerStore.projects.upsert):
-   * 1. 删除下面从 `const spentAmount = ...` 一直到函数末尾 `return false;` 的全部代码
-   * 2. 保留函数结尾的 `}` 不动
-   * 3. 原地写成一行：
-   *      return LedgerStore.projects.upsert(snapshot, extraFields, options);
-   * ============================================================================
-   */
-  // ✍️ YOUR TURN: Delete the inline Supabase + fetch block below and delegate to LedgerStore:
   return LedgerStore.projects.upsert(snapshot, extraFields, options);
 }
 function openProjectDetailModal(fundId) {
@@ -1716,26 +1703,13 @@ function deleteProject(fundId) {
       renderSinkingFunds();
       renderBudgetTracker();
 
-      await deleteProjectInCloud(fund.id);
+      await LedgerStore.projects.remove(fund.id);
       triggerHaptic(15);
       showToast(isZh ? '专款卡片已删除' : 'Project card deleted');
     },
   });
 }
 
-async function deleteProjectInCloud(fundId, options = {}) {
-  /**
-   * ============================================================================
-   * STEP-BY-STEP IMPLEMENTATION HINTS (projects.js Spot 2 - 委托给 LedgerStore.projects.remove):
-   * 1. 删除下面从 `if (!fundId) return false;` 一直到 `return false;` 的全部代码
-   * 2. 保留函数结尾的 `}` 不动
-   * 3. 原地写成一行：
-   *      return LedgerStore.projects.remove(fundId, options);
-   * ============================================================================
-   */
-  // ✍️ YOUR TURN: Delete the inline delete block below and delegate to LedgerStore:
-  return LedgerStore.projects.remove(fundId, options);
-}
 function openProjectSettingsEdit(fundId) {
   openProjectDetailModal(fundId);
   if (elements.projectMetaEditPanel?.classList.contains('hidden')) {

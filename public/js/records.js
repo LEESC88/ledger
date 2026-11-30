@@ -1114,7 +1114,7 @@ async function handleRecordSubmit(e) {
         saveClaims(claims);
 
         // Sync claim to Supabase Cloud & backend API
-        await syncClaimToCloud(claim, { apiMethod: 'POST' });
+        await LedgerStore.claims.upsert(claim, { apiMethod: 'POST' });
 
         // Pure advance payment (personal share = 0): do not insert a 0-amount expense record
         if (finalAmount <= 0) {

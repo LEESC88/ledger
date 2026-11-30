@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { TenantRepository } from '../common/tenant/tenant-repository.js';
 import { Project } from './entities/project.entity.js';
 import type { ProjectEntryItem } from './entities/project.entity.js';
 import { CreateProjectDto } from './dto/create-project.dto.js';
@@ -16,10 +17,14 @@ import { UpdateProjectDto } from './dto/update-project.dto.js';
  */
 @Injectable()
 export class ProjectsService {
+  private readonly tenantRepo: TenantRepository<Project>;
+
   constructor(
     @InjectRepository(Project)
     private readonly projectRepository: Repository<Project>,
-  ) {}
+  ) {
+    this.tenantRepo = new TenantRepository(this.projectRepository);
+  }
 
   /**
    * Retrieve all project cards belonging to the authenticated user.
@@ -29,8 +34,7 @@ export class ProjectsService {
     if (!userId) {
       return [];
     }
-    return await this.projectRepository.find({
-      where: { userId },
+    return await this.tenantRepo.findAll(userId, {
       order: { createdAt: 'DESC' },
     });
   }
@@ -51,11 +55,10 @@ export class ProjectsService {
     const todayStr = d.toISOString().slice(0, 10);
     const includeInBudget = Boolean(createProjectDto.includeInBudget);
 
-    const project = this.projectRepository.create({
+    return await this.tenantRepo.createAndSave(userId, {
       id,
-      userId,
       title: createProjectDto.title,
-      icon: createProjectDto.icon || '🎯',
+      icon: createProjectDto.icon || 'target',
       targetAmount: createProjectDto.targetAmount,
       spentAmount: 0,
       mode: createProjectDto.mode || (includeInBudget ? 'budget_deduct' : 'extra'),
@@ -67,8 +70,6 @@ export class ProjectsService {
       deadline: createProjectDto.deadline ?? null,
       entries: [],
     });
-
-    return await this.projectRepository.save(project);
   }
 
   /**

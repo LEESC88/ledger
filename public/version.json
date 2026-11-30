@@ -1,8 +1,8 @@
 {
-  "version": "1.6.2",
+  "version": "1.6.3",
   "minSupportedVersion": "1.5.8",
   "forceUpdate": false,
-  "releaseDate": "2026-11-25",
+  "releaseDate": "2026-11-30",
   "apkUrl": "https://github.com/LEESC88/ledger/releases/latest/download/MonetaX.apk",
-  "notes": "MonetaX v1.6.2: Deep-module architecture upgrade — unified LedgerStore (Ports & Adapters), zero-DOM LedgerDomain & AppState native ES Modules, backend TenantRepository seam with in-memory SQLite integration tests, and 15/15 Vitest coverage."
+  "notes": "MonetaX v1.6.3: Deepened architecture across all three layers — wired LedgerDomain into 5 UI modules, unified offline draft sync and list queries in LedgerStore, integrated TenantRepository and @TenantId() into NestJS controllers and services, and cleaned up dead wrappers and unused modules."
 }

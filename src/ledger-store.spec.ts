@@ -50,8 +50,6 @@ function createStoreHarness(initialOnline = true) {
     fetchClaimsFromBackend: async () => {},
     syncProjectChangeToCloud: async (p: any, extra: any, opts: any) =>
       sandbox.LedgerStore.projects.upsert(p, extra, opts),
-    deleteProjectInCloud: async (id: string, opts: any) =>
-      sandbox.LedgerStore.projects.remove(id, opts),
   };
   sandbox.window = sandbox;
 
@@ -101,6 +99,9 @@ function createStoreHarness(initialOnline = true) {
       calls.push(['setBudget', month, amount]);
       return true;
     },
+    listRecords: async () => [{ id: 'r1', amount: 42 }],
+    listProjects: async () => [{ id: 'proj-1', title: 'Trip' }],
+    listClaims: async () => [{ id: 'claim-1', title: 'Dinner' }],
   };
 
   sandbox.LedgerStore.setAdapters([memoryAdapter]);
@@ -160,5 +161,15 @@ describe('LedgerStore (Ports & Adapters)', () => {
     const budgetOk = await sandbox.LedgerStore.budgets.set('2026-11', 3500);
     expect(budgetOk).toBe(true);
     expect(calls).toContainEqual(['setBudget', '2026-11', 3500]);
+
+    expect(await sandbox.LedgerStore.records.list()).toEqual([
+      { id: 'r1', amount: 42 },
+    ]);
+    expect(await sandbox.LedgerStore.projects.list()).toEqual([
+      { id: 'proj-1', title: 'Trip' },
+    ]);
+    expect(await sandbox.LedgerStore.claims.list()).toEqual([
+      { id: 'claim-1', title: 'Dinner' },
+    ]);
   });
 });

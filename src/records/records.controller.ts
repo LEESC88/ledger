@@ -7,19 +7,14 @@ import {
   Body,
   Param,
   Query,
-  Headers,
   ParseIntPipe,
   DefaultValuePipe,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiParam,
-  ApiQuery,
-} from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { RecordsService } from './records.service.js';
 import { CreateRecordDto } from './dto/create-record.dto.js';
 import { UpdateRecordDto } from './dto/update-record.dto.js';
+import { TenantId } from '../common/tenant/tenant.decorator.js';
 
 /**
  * RecordsController
@@ -39,7 +34,7 @@ export class RecordsController {
   @ApiOperation({ summary: 'Create a new transaction record' })
   async create(
     @Body() createRecordDto: CreateRecordDto,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.recordsService.create(createRecordDto, userId);
   }
@@ -50,7 +45,7 @@ export class RecordsController {
    */
   @Get()
   @ApiOperation({ summary: 'Retrieve all transaction records' })
-  async findAll(@Headers('x-user-id') userId?: string) {
+  async findAll(@TenantId('x-user-id') userId?: string) {
     return await this.recordsService.findAll(userId);
   }
 
@@ -68,7 +63,7 @@ export class RecordsController {
   })
   async getSummary(
     @Query('month') month?: string,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.recordsService.getSummary(month, userId);
   }
@@ -92,7 +87,7 @@ export class RecordsController {
    */
   @Get('storage-status')
   @ApiOperation({ summary: 'Get multi-user storage metrics and quota health' })
-  async getStorageStatus(@Headers('x-user-id') userId?: string) {
+  async getStorageStatus(@TenantId('x-user-id') userId?: string) {
     return await this.recordsService.getStorageStatus(userId);
   }
 
@@ -110,7 +105,7 @@ export class RecordsController {
   })
   async getArchive(
     @Query('years', new DefaultValuePipe(3), ParseIntPipe) years: number,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.recordsService.findOlderThan(years, userId);
   }
@@ -130,7 +125,7 @@ export class RecordsController {
   })
   async purge(
     @Query('years', new DefaultValuePipe(3), ParseIntPipe) years: number,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.recordsService.purgeOlderThan(years, userId);
   }
@@ -145,7 +140,7 @@ export class RecordsController {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateRecordDto: UpdateRecordDto,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.recordsService.update(id, updateRecordDto, userId);
   }
@@ -159,7 +154,7 @@ export class RecordsController {
   @ApiParam({ name: 'id', example: 1, description: 'Record ID to delete' })
   async remove(
     @Param('id', ParseIntPipe) id: number,
-    @Headers('x-user-id') userId?: string,
+    @TenantId('x-user-id') userId?: string,
   ) {
     return await this.recordsService.remove(id, userId);
   }

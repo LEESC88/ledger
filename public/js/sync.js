@@ -86,33 +86,6 @@ function getTotalPendingSyncCount() {
   return getOfflineQueue().length + getMetaSyncQueue().length;
 }
 
-async function syncClaimToCloud(claim, options = {}) {
-  /**
-   * ============================================================================
-   * STEP-BY-STEP IMPLEMENTATION HINTS (sync.js Spot 1 - 委托给 LedgerStore.claims.upsert):
-   * 1. 删除下面从 `if (!claim || !claim.id) return false;` 一直到 `return false;` 的全部代码
-   * 2. 保留函数结尾的 `}` 不动
-   * 3. 原地写成一行：
-   *      return LedgerStore.claims.upsert(claim, options);
-   * ============================================================================
-   */
-  // ✍️ YOUR TURN: Delete the inline Supabase + fetch block below and delegate to LedgerStore:
-  return LedgerStore.claims.upsert(claim, options);
-}
-async function deleteClaimInCloud(claimId, options = {}) {
-  /**
-   * ============================================================================
-   * STEP-BY-STEP IMPLEMENTATION HINTS (sync.js Spot 2 - 委托给 LedgerStore.claims.remove):
-   * 1. 删除下面从 `if (!claimId) return false;` 一直到 `return false;` 的全部代码
-   * 2. 保留函数结尾的 `}` 不动
-   * 3. 原地写成一行：
-   *      return LedgerStore.claims.remove(claimId, options);
-   * ============================================================================
-   */
-  // ✍️ YOUR TURN: Delete the inline delete block below and delegate to LedgerStore:
-
-  return LedgerStore.claims.remove(claimId, options);
-}
 function updateSyncStatusUI() {
   if (!elements.syncStatusPill || !elements.syncStatusText) return;
 
@@ -181,44 +154,8 @@ async function syncOfflineDrafts() {
         );
       }
 
-      if (supabaseClient && userId) {
-        const baseInsert = {
-          user_id: userId,
-          type: item.payload.type,
-          amount: item.payload.amount,
-          category: item.payload.category,
-          account_name: item.payload.account_name || 'Cash',
-          date: item.payload.date,
-          note: item.payload.note || null,
-        };
-        let { error } = await supabaseClient.from('records').insert({
-          ...baseInsert,
-          image_url: item.payload.image_url || null,
-          image_size_kb: item.payload.image_size_kb || 0,
-        });
-        if (error && error.message?.includes('image_')) {
-          const retry = await supabaseClient.from('records').insert(baseInsert);
-          error = retry.error;
-        }
-
-        if (error) {
-          remainingQueue.push(item);
-        } else {
-          successCount++;
-        }
-      } else {
-        const res = await fetch('/api/records', {
-          method: 'POST',
-          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-          body: JSON.stringify(item.payload),
-        });
-
-        if (!res.ok) {
-          remainingQueue.push(item);
-        } else {
-          successCount++;
-        }
-      }
+      await LedgerStore.records.create(item.payload);
+      successCount++;
     } catch (err) {
       remainingQueue.push(item);
     }
@@ -231,10 +168,9 @@ async function syncOfflineDrafts() {
       let ok = false;
       if (item.entityType === 'project') {
         if (item.action === 'delete') {
-          ok =
-            typeof deleteProjectInCloud === 'function'
-              ? await deleteProjectInCloud(item.payload.id, { fromQueue: true })
-              : false;
+          ok = await LedgerStore.projects.remove(item.payload.id, {
+            fromQueue: true,
+          });
         } else if (typeof syncProjectChangeToCloud === 'function') {
           ok = await syncProjectChangeToCloud(
             item.payload,
@@ -244,9 +180,13 @@ async function syncOfflineDrafts() {
         }
       } else if (item.entityType === 'claim') {
         if (item.action === 'delete') {
-          ok = await deleteClaimInCloud(item.payload.id, { fromQueue: true });
+          ok = await LedgerStore.claims.remove(item.payload.id, {
+            fromQueue: true,
+          });
         } else {
-          ok = await syncClaimToCloud(item.payload, { fromQueue: true });
+          ok = await LedgerStore.claims.upsert(item.payload, {
+            fromQueue: true,
+          });
         }
       }
       if (ok) {
@@ -305,33 +245,19 @@ function updateSummaryStatusBadge(netBalance) {
 }
 
 function calculateLocalSummaryMetrics() {
-  let records = state.records;
-  if (state.currentMonth !== 'all') {
-    records = records.filter(
-      (r) => r.date && r.date.startsWith(state.currentMonth),
-    );
-  }
-
-  let totalIncome = 0;
-  let totalExpense = 0;
+  const computed = LedgerDomain.computeMonthlySummary(
+    state.records,
+    state.currentMonth,
+  );
   const categoryBreakdown = {};
-
-  for (const record of records) {
-    const amt = Number(record.amount || 0);
-    if (record.type === 'income') {
-      totalIncome += amt;
-    } else {
-      totalExpense += amt;
-      categoryBreakdown[record.category] =
-        (categoryBreakdown[record.category] || 0) + amt;
-    }
-  }
-
+  computed.categoryBreakdown.forEach((item) => {
+    categoryBreakdown[item.category] = item.amount;
+  });
   state.summary = {
     month: state.currentMonth,
-    totalIncome: Number(totalIncome.toFixed(2)),
-    totalExpense: Number(totalExpense.toFixed(2)),
-    netBalance: Number((totalIncome - totalExpense).toFixed(2)),
+    totalIncome: computed.totalIncome,
+    totalExpense: computed.totalExpense,
+    netBalance: computed.netBalance,
     categoryBreakdown,
   };
 
