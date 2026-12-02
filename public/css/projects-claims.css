@@ -2040,3 +2040,110 @@ html.has-auth-session #appLayout {
 .segment-btn.active[data-type='income'] {
   color: var(--on-accent);
 }
+
+
+/* ==========================================================================
+   14. RECURRING FIXED BILLS & DUAL-SEGMENT BUDGET BAR
+   ========================================================================== */
+
+.budget-bar-track-dual {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.budget-bar-recurring {
+  height: 100%;
+  background: #6366f1;
+  transition: width 0.25s ease;
+  flex-shrink: 0;
+}
+
+.budget-bar-track-dual .budget-bar-fill {
+  position: relative;
+  border-radius: 0;
+  flex-shrink: 0;
+}
+
+.recurring-card-amount {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.recurring-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.recurring-card-actions .btn-card-action {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 6px 12px;
+}
+
+.recurring-detail-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.recurring-stat-box {
+  background: var(--bg-input);
+  border: 1px solid var(--border-card);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.recurring-stat-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.recurring-stat-val {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.recurring-detail-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cat-grid-btn.is-locked-disabled {
+  opacity: 0.32;
+  pointer-events: none;
+  filter: grayscale(0.4);
+}
+
+@media (max-width: 520px) {
+  .projects-tab-switch {
+    gap: 4px !important;
+  }
+  .projects-tab-switch .segment-btn {
+    padding: 8px 6px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .recurring-card-amount {
+    font-size: 0.86rem;
+  }
+  #recurringModal .create-sheet-dialog {
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+}

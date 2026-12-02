@@ -148,6 +148,19 @@ async function init() {
     renderTable();
   });
 
+  // Dynamic Category Filter Select in Search Bar
+  elements.categoryFilterSelect?.addEventListener('change', (e) => {
+    state.selectedCategoryFilter = e.target.value;
+    renderTable();
+  });
+
+  // Amount Sort Cycle Button
+  elements.recordSortBtn?.addEventListener('click', () => {
+    if (typeof cycleRecordSortMode === 'function') {
+      cycleRecordSortMode();
+    }
+  });
+
   // Monthly Spending by Account Month Filter
   elements.spendingAccountsMonthFilter?.addEventListener('change', (e) => {
     state.selectedAccountsMonth = e.target.value;
@@ -483,22 +496,70 @@ async function init() {
 // Setup Event Listeners for the Projects & Claims Module
 function setupProjectsModuleEventListeners() {
   // 1. Projects Page Segmented Switch
-  elements.tabSinkingFundsBtn?.addEventListener('click', () => {
+  function switchProjectTab(tab) {
     triggerHaptic(10);
-    elements.tabSinkingFundsBtn.classList.add('active');
-    elements.tabClaimsBtn?.classList.remove('active');
-    elements.sinkingFundsView?.classList.remove('hidden');
-    elements.claimsView?.classList.add('hidden');
-    renderSinkingFunds();
-  });
+    const map = {
+      sinking: {
+        btn: elements.tabSinkingFundsBtn,
+        view: elements.sinkingFundsView,
+        render: renderSinkingFunds,
+      },
+      recurring: {
+        btn: elements.tabRecurringBtn,
+        view: elements.recurringView,
+        render: () =>
+          typeof renderRecurringItems === 'function' && renderRecurringItems(),
+      },
+      claims: {
+        btn: elements.tabClaimsBtn,
+        view: elements.claimsView,
+        render: renderClaims,
+      },
+    };
+    Object.entries(map).forEach(([key, cfg]) => {
+      const isActive = key === tab;
+      cfg.btn?.classList.toggle('active', isActive);
+      cfg.view?.classList.toggle('hidden', !isActive);
+    });
+    map[tab]?.render();
+  }
+  elements.tabSinkingFundsBtn?.addEventListener('click', () =>
+    switchProjectTab('sinking'),
+  );
+  elements.tabRecurringBtn?.addEventListener('click', () =>
+    switchProjectTab('recurring'),
+  );
+  elements.tabClaimsBtn?.addEventListener('click', () =>
+    switchProjectTab('claims'),
+  );
 
-  elements.tabClaimsBtn?.addEventListener('click', () => {
-    triggerHaptic(10);
-    elements.tabClaimsBtn.classList.add('active');
-    elements.tabSinkingFundsBtn?.classList.remove('active');
-    elements.claimsView?.classList.remove('hidden');
-    elements.sinkingFundsView?.classList.add('hidden');
-    renderClaims();
+  // Recurring Fixed Bills Modal Triggers
+  elements.openNewRecurringBtn?.addEventListener('click', () => {
+    if (typeof openRecurringModal === 'function') openRecurringModal(null);
+  });
+  elements.closeRecurringModalBtn?.addEventListener('click', () => {
+    if (typeof closeRecurringModal === 'function') closeRecurringModal();
+  });
+  elements.recurringModal?.addEventListener('click', (e) => {
+    if (
+      e.target === elements.recurringModal &&
+      typeof closeRecurringModal === 'function'
+    ) {
+      closeRecurringModal();
+    }
+  });
+  elements.saveRecurringBtn?.addEventListener('click', () => {
+    if (typeof saveRecurringItem === 'function') saveRecurringItem();
+  });
+  elements.recurringDetailLogBtn?.addEventListener('click', () => {
+    if (
+      state.editingRecurringId &&
+      typeof openRecurringLogModal === 'function'
+    ) {
+      const targetId = state.editingRecurringId;
+      if (typeof closeRecurringModal === 'function') closeRecurringModal();
+      openRecurringLogModal(targetId);
+    }
   });
 
   // 2. New Project & Project Detail Modal Triggers

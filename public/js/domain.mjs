@@ -55,6 +55,7 @@ function computeBudgetPool({
   topUps = 0,
   lockedFunds = 0,
   totalExpense = 0,
+  recurringTotal = 0,
 } = {}) {
   const effectiveBudget = Math.max(
     0,
@@ -65,16 +66,43 @@ function computeBudgetPool({
     ),
   );
   const spent = roundCurrency(Math.abs(parseFloat(totalExpense) || 0));
-  const remaining = roundCurrency(effectiveBudget - spent);
+  const recurring = roundCurrency(Math.abs(parseFloat(recurringTotal) || 0));
+  const totalUsed = roundCurrency(spent + recurring);
+  const remaining = roundCurrency(effectiveBudget - totalUsed);
   const usagePercent =
     effectiveBudget > 0
-      ? roundCurrency((spent / effectiveBudget) * 100)
-      : spent > 0
+      ? roundCurrency((totalUsed / effectiveBudget) * 100)
+      : totalUsed > 0
         ? 100
+        : 0;
+  const recurringPct =
+    effectiveBudget > 0
+      ? Math.min(100, roundCurrency((recurring / effectiveBudget) * 100))
+      : recurring > 0
+        ? 100
+        : 0;
+  const dailyPct =
+    effectiveBudget > 0
+      ? Math.min(
+          Math.max(0, roundCurrency(100 - recurringPct)),
+          roundCurrency((spent / effectiveBudget) * 100),
+        )
+      : spent > 0
+        ? Math.max(0, roundCurrency(100 - recurringPct))
         : 0;
   const status =
     usagePercent > 100 ? 'danger' : usagePercent >= 80 ? 'warning' : 'normal';
-  return { effectiveBudget, spent, remaining, usagePercent, status };
+  return {
+    effectiveBudget,
+    spent,
+    recurring,
+    totalUsed,
+    remaining,
+    usagePercent,
+    recurringPct,
+    dailyPct,
+    status,
+  };
 }
 
 /**

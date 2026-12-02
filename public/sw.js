@@ -1,4 +1,4 @@
-const CACHE_NAME = 'monetax-cache-v1.6.3';
+const CACHE_NAME = 'monetax-cache-v1.6.4';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -16,6 +16,7 @@ const STATIC_ASSETS = [
   '/js/analytics.js',
   '/js/settings.js',
   '/js/projects.js',
+  '/js/recurring.js',
   '/js/claims.js',
   '/js/main.js',
   '/vendor/jszip.min.js',

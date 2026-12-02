@@ -6,7 +6,13 @@
 function openCreateModal() {
   triggerHaptic(10);
   state.editingRecordId = null;
+  state.activeRecurringLogId = null;
   closeProfileDropdown();
+
+  const typeSwitch = elements.createEntryModal?.querySelector(
+    '.create-type-switch',
+  );
+  typeSwitch?.classList.remove('hidden');
 
   // Reset Modal Header and Button
   if (elements.createModalTitle) {
@@ -58,6 +64,11 @@ function openEditRecordModal(id) {
   triggerHaptic(10);
   const record = state.records.find((r) => String(r.id) === String(id));
   if (!record) return;
+
+  state.activeRecurringLogId = null;
+  elements.createEntryModal
+    ?.querySelector('.create-type-switch')
+    ?.classList.remove('hidden');
 
   state.editingRecordId = record.id;
   closeProfileDropdown();
@@ -155,6 +166,14 @@ window.openEditRecordModal = openEditRecordModal;
 function closeCreateModal(fromPopState = false) {
   elements.createEntryModal?.classList.add('hidden');
   state.editingRecordId = null;
+  state.activeRecurringLogId = null;
+  elements.createEntryModal
+    ?.querySelector('.create-type-switch')
+    ?.classList.remove('hidden');
+  elements.categoryGridContainer
+    ?.querySelectorAll('.cat-grid-btn.is-locked-disabled')
+    .forEach((btn) => btn.classList.remove('is-locked-disabled'));
+
   if (typeof clearPendingReceipt === 'function') {
     clearPendingReceipt();
   }
@@ -459,7 +478,7 @@ window.openReceiptLightboxByRecordId = openReceiptLightboxByRecordId;
 /**
  * Render a single ledger record table row (HTML string)
  */
-function renderRecordRowHtml(record, sym) {
+function renderRecordRowHtml(record, sym, showFlatDate = false) {
   const isIncome = record.type === 'income';
   const sign = isIncome ? `+ ${sym} ` : `− ${sym} `;
   const amountClass = isIncome ? 'amount-income' : 'amount-expense';
@@ -483,7 +502,7 @@ function renderRecordRowHtml(record, sym) {
     state.lang === 'zh' ? '点击编辑账单' : 'Click to edit transaction';
 
   return `
-    <tr data-id="${record.id}" class="record-row ${isDraft ? 'row-draft' : ''}" onclick="openEditRecordModal('${record.id}')" title="${editTooltip}">
+    <tr data-id="${record.id}" class="record-row ${isDraft ? 'row-draft' : ''} ${showFlatDate ? 'flat-sort-row' : ''}" onclick="openEditRecordModal('${record.id}')" title="${editTooltip}">
       <td class="col-date">${escapeHtml(record.date)}${draftBadge}</td>
       <td class="col-category">
         <span class="category-tag">
@@ -629,6 +648,102 @@ function groupRecordsByDate(records) {
 }
 
 /**
+ * Populate #categoryFilterSelect dynamically based on categories that actually exist
+ * in the current month + type scope (no empty/unused categories).
+ */
+function updateDynamicCategoryFilterOptions(scopedRecords) {
+  const select = elements.categoryFilterSelect;
+  if (!select) return;
+
+  const totalsByCategory = new Map();
+  for (const r of scopedRecords) {
+    const cat = r.category || 'Other';
+    totalsByCategory.set(
+      cat,
+      (totalsByCategory.get(cat) || 0) + Number(r.amount || 0),
+    );
+  }
+
+  const sortedCategories = Array.from(totalsByCategory.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([cat]) => cat);
+
+  if (
+    state.selectedCategoryFilter !== 'all' &&
+    !totalsByCategory.has(state.selectedCategoryFilter)
+  ) {
+    state.selectedCategoryFilter = 'all';
+  }
+
+  const allLabel = t('filter_all_categories');
+  const optionsHtml = [
+    `<option value="all">${escapeHtml(allLabel)}</option>`,
+    ...sortedCategories.map(
+      (cat) =>
+        `<option value="${escapeHtml(cat)}">${escapeHtml(getCategoryDisplayLabel(cat))}</option>`,
+    ),
+  ].join('');
+
+  select.innerHTML = optionsHtml;
+  select.value = state.selectedCategoryFilter || 'all';
+}
+
+/**
+ * Cycle transaction sort mode: date_desc -> amount_desc -> amount_asc -> date_desc
+ */
+function cycleRecordSortMode() {
+  triggerHaptic(8);
+  const order = ['date_desc', 'amount_desc', 'amount_asc'];
+  const idx = order.indexOf(state.recordSortMode || 'date_desc');
+  state.recordSortMode = order[(idx + 1) % order.length];
+  updateRecordSortButtonUI();
+  renderTable();
+}
+
+function updateRecordSortButtonUI() {
+  const btn = elements.recordSortBtn;
+  if (!btn) return;
+  const mode = state.recordSortMode || 'date_desc';
+  btn.setAttribute('data-sort-mode', mode);
+  btn.classList.toggle('active', mode !== 'date_desc');
+
+  const labelEl = btn.querySelector('.sort-btn-label');
+  const iconEl = btn.querySelector('.sort-btn-icon');
+
+  if (mode === 'amount_desc') {
+    btn.title = t('sort_amount_desc');
+    if (iconEl) {
+      iconEl.innerHTML =
+        '<line x1="4" y1="6" x2="15" y2="6"></line><line x1="4" y1="12" x2="12" y2="12"></line><line x1="4" y1="18" x2="9" y2="18"></line><polyline points="15 15 18 18 21 15"></polyline><line x1="18" y1="6" x2="18" y2="18"></line>';
+    }
+    if (labelEl) {
+      labelEl.textContent = t('sort_short_desc');
+      labelEl.classList.remove('hidden');
+    }
+  } else if (mode === 'amount_asc') {
+    btn.title = t('sort_amount_asc');
+    if (iconEl) {
+      iconEl.innerHTML =
+        '<line x1="4" y1="6" x2="9" y2="6"></line><line x1="4" y1="12" x2="12" y2="12"></line><line x1="4" y1="18" x2="15" y2="18"></line><polyline points="15 9 18 6 21 9"></polyline><line x1="18" y1="6" x2="18" y2="18"></line>';
+    }
+    if (labelEl) {
+      labelEl.textContent = t('sort_short_asc');
+      labelEl.classList.remove('hidden');
+    }
+  } else {
+    btn.title = t('sort_default');
+    if (iconEl) {
+      iconEl.innerHTML =
+        '<line x1="4" y1="6" x2="20" y2="6"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="10" y1="18" x2="14" y2="18"></line>';
+    }
+    if (labelEl) {
+      labelEl.textContent = '';
+      labelEl.classList.add('hidden');
+    }
+  }
+}
+
+/**
  * Render Audit Ledger Table
  */
 function renderTable() {
@@ -643,6 +758,15 @@ function renderTable() {
 
   if (state.currentFilter !== 'all') {
     filtered = filtered.filter((r) => r.type === state.currentFilter);
+  }
+
+  updateDynamicCategoryFilterOptions(filtered);
+  updateRecordSortButtonUI();
+
+  if (state.selectedCategoryFilter && state.selectedCategoryFilter !== 'all') {
+    filtered = filtered.filter(
+      (r) => (r.category || 'Other') === state.selectedCategoryFilter,
+    );
   }
 
   if (state.selectedAccountFilter && state.selectedAccountFilter !== 'all') {
@@ -684,7 +808,8 @@ function renderTable() {
     elements.recordsTbody.innerHTML = '';
     const isFiltered = Boolean(
       state.searchQuery ||
-      (state.selectedAccountFilter && state.selectedAccountFilter !== 'all'),
+      (state.selectedAccountFilter && state.selectedAccountFilter !== 'all') ||
+      (state.selectedCategoryFilter && state.selectedCategoryFilter !== 'all'),
     );
     const emptyTextEl = elements.emptyState?.querySelector('.empty-text');
     if (emptyTextEl) {
@@ -702,6 +827,19 @@ function renderTable() {
 
   elements.emptyState?.classList.add('hidden');
   const sym = state.currency;
+  const sortMode = state.recordSortMode || 'date_desc';
+
+  if (sortMode === 'amount_desc' || sortMode === 'amount_asc') {
+    const sortedFlat = [...filtered].sort((a, b) => {
+      const diff = Number(b.amount || 0) - Number(a.amount || 0);
+      if (diff !== 0) return sortMode === 'amount_desc' ? diff : -diff;
+      return String(b.date || '').localeCompare(String(a.date || ''));
+    });
+    elements.recordsTbody.innerHTML = sortedFlat
+      .map((record) => renderRecordRowHtml(record, sym, true))
+      .join('');
+    return;
+  }
 
   const dateGroups = groupRecordsByDate(filtered);
   if (Array.isArray(dateGroups) && dateGroups.length > 0) {
@@ -763,6 +901,12 @@ async function executeRecordUpdate(editingId, updatedPayload) {
     );
   const previousImageUrl = record.image_url || null;
   const previousNote = record.note || '';
+  const previousRecordSnapshot = {
+    date: normalizeRecordDateYMD(record.date) || record.date || '',
+    amount: Number(record.amount || 0),
+    category: record.category,
+    account_name: record.account_name || 'Cash',
+  };
 
   const tagRegex = new RegExp(
     '^(\\[(?:🎯|👥|专款:|AA分摊:|代垫:)[^\\]]+\\])\\s*',
@@ -871,6 +1015,13 @@ async function executeRecordUpdate(editingId, updatedPayload) {
 
   renderTable();
   calculateLocalSummaryMetrics();
+  if (typeof syncUpdatedRecordToRecurringItems === 'function') {
+    syncUpdatedRecordToRecurringItems(
+      editingId,
+      updatedPayload,
+      previousRecordSnapshot,
+    );
+  }
   renderBudgetTracker();
   updateDailySpendingTrend();
   loadAccounts();
@@ -1195,12 +1346,25 @@ async function handleRecordSubmit(e) {
     renderStreakAndBadges();
     updateAccountModalData();
 
-    // Immediately refresh claims and sinking funds views
+    // Immediately refresh claims, sinking funds, and recurring views
+    const recurringLogId = state.activeRecurringLogId;
+    if (recurringLogId && typeof attachRecordToRecurringItem === 'function') {
+      attachRecordToRecurringItem(recurringLogId, optimisticRecord);
+      state.activeRecurringLogId = null;
+    }
     renderClaims();
     renderSinkingFunds();
+    if (typeof renderRecurringItems === 'function') renderRecurringItems();
     renderBudgetTracker();
 
     await Promise.all([loadRecords(), loadSummary()]);
+
+    if (
+      recurringLogId &&
+      typeof reconcileRecurringRecordId === 'function'
+    ) {
+      reconcileRecurringRecordId(recurringLogId, optimisticRecord);
+    }
   } catch (err) {
     if (
       !navigator.onLine ||
@@ -1288,8 +1452,12 @@ window.handleDelete = function (id) {
         localStorage.setItem(cacheKey, JSON.stringify(serverOnly));
       } catch (e) {}
       updateMonthFilterDropdown(state.records);
+      if (typeof unlinkRecordFromRecurringItems === 'function') {
+        unlinkRecordFromRecurringItems(id, recordToDelete);
+      }
       renderTable();
       calculateLocalSummaryMetrics();
+      renderBudgetTracker();
       updateAccountModalData();
       loadAccounts();
       renderStreakAndBadges();

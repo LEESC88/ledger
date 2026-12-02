@@ -109,13 +109,21 @@ function renderBudgetTracker() {
     state.currentMonth === 'all' ? getCurrentMonthKey() : state.currentMonth;
   const topUps = getBudgetTopUpTotal(targetMonth);
   const lockedFunds = getLockedSinkingFundAmount(targetMonth);
+  const recurringTotal =
+    typeof getActiveRecurringTotal === 'function'
+      ? getActiveRecurringTotal()
+      : 0;
+  const loggedRecurring = Math.min(recurringTotal, totalExpense);
+  const dailyExpense = Math.max(0, totalExpense - loggedRecurring);
   const budgetPool = LedgerDomain.computeBudgetPool({
     baseBudget,
     topUps,
     lockedFunds,
-    totalExpense,
+    totalExpense: dailyExpense,
+    recurringTotal: loggedRecurring,
   });
   const effectiveBudget = budgetPool.effectiveBudget;
+  const totalUsed = budgetPool.totalUsed ?? totalExpense;
   const sym = state.currency || 'RM';
 
   // Update Formula Row if topups or locked funds exist
@@ -162,16 +170,22 @@ function renderBudgetTracker() {
   }
 
   const budgetLimit = effectiveBudget;
-  const percentage =
-    budgetLimit > 0 ? Math.round((totalExpense / budgetLimit) * 100) : 0;
-  const barWidth = Math.min(Math.max(percentage, 0), 100);
+  const percentage = Math.round(budgetPool.usagePercent || 0);
+  const recurringBarWidth = Math.min(
+    Math.max(budgetPool.recurringPct || 0, 0),
+    100,
+  );
+  const dailyBarWidth = Math.min(
+    Math.max(budgetPool.dailyPct || 0, 0),
+    Math.max(0, 100 - recurringBarWidth),
+  );
 
   if (elements.budgetPeriodLabel) {
     elements.budgetPeriodLabel.textContent =
       state.currentMonth === 'all' ? t('all_records') : state.currentMonth;
   }
   if (elements.budgetSpentVal) {
-    elements.budgetSpentVal.textContent = `${sym} ${formatNumber(totalExpense)}`;
+    elements.budgetSpentVal.textContent = `${sym} ${formatNumber(totalUsed)}`;
   }
   if (elements.budgetLimitVal) {
     elements.budgetLimitVal.textContent = `${sym} ${formatNumber(budgetLimit)}`;
@@ -180,8 +194,16 @@ function renderBudgetTracker() {
     elements.budgetPctVal.textContent = `${percentage}%`;
   }
 
+  if (elements.budgetRecurringBar) {
+    elements.budgetRecurringBar.style.width = `${recurringBarWidth}%`;
+    elements.budgetRecurringBar.title =
+      recurringTotal > 0
+        ? `${t('tab_recurring')}: ${sym} ${formatNumber(recurringTotal)}`
+        : '';
+  }
+
   if (elements.budgetProgressBar) {
-    elements.budgetProgressBar.style.width = `${barWidth}%`;
+    elements.budgetProgressBar.style.width = `${dailyBarWidth}%`;
     elements.budgetProgressBar.classList.remove(
       'progress-normal',
       'progress-warning',
@@ -199,7 +221,7 @@ function renderBudgetTracker() {
     elements.budgetProgressBar?.classList.add('progress-danger');
     elements.budgetPctVal?.classList.add('text-danger');
     elements.budgetRemainingLabel?.classList.add('text-danger');
-    const overspend = totalExpense - budgetLimit;
+    const overspend = totalUsed - budgetLimit;
     if (elements.budgetRemainingLabel) {
       elements.budgetRemainingLabel.textContent = `${t('exceeded_by')}: ${sym} ${formatNumber(overspend)}`;
     }
@@ -207,7 +229,7 @@ function renderBudgetTracker() {
     elements.budgetProgressBar?.classList.add('progress-warning');
     elements.budgetPctVal?.classList.add('text-warning');
     elements.budgetRemainingLabel?.classList.add('text-warning');
-    const remaining = budgetLimit - totalExpense;
+    const remaining = budgetLimit - totalUsed;
     if (elements.budgetRemainingLabel) {
       elements.budgetRemainingLabel.textContent = `${t('remaining')}: ${sym} ${formatNumber(remaining)}`;
     }
@@ -1198,12 +1220,109 @@ function buildExportReportData() {
         ]),
   ];
 
+  const recurringItems = Array.isArray(state.recurringItems)
+    ? [...state.recurringItems]
+    : [];
+  const monthKey =
+    state.currentMonth && state.currentMonth !== 'all'
+      ? state.currentMonth
+      : getCurrentMonthKey();
+  const yearStr = monthKey.slice(0, 4);
+  const recurringHeaders = isZh
+    ? [
+        '周期名称',
+        '绑定分类',
+        '本月已记',
+        `${yearStr}年累计`,
+        '币种',
+        '备注说明',
+      ]
+    : [
+        'Item Name',
+        'Category',
+        'This Month',
+        `${yearStr} Yearly`,
+        'Currency',
+        'Description',
+      ];
+  const recurringSummaryRows = recurringItems.map((item) => [
+    item.title || '',
+    getCategoryDisplayLabel(item.category || 'Housing'),
+    typeof getRecurringItemMonthTotal === 'function'
+      ? getRecurringItemMonthTotal(item, monthKey)
+      : 0,
+    typeof getRecurringItemYearTotal === 'function'
+      ? getRecurringItemYearTotal(item, yearStr)
+      : 0,
+    currency,
+    item.description || '',
+  ]);
+  const recurringEntryHeaders = isZh
+    ? ['周期名称', '日期', '分类', '支付账户', '金额', '币种', '备注']
+    : [
+        'Item Name',
+        'Date',
+        'Category',
+        'Account',
+        'Amount',
+        'Currency',
+        'Note',
+      ];
+  const recurringEntryRows = [];
+  recurringItems.forEach((item) => {
+    const entries =
+      typeof normalizeRecurringEntries === 'function'
+        ? normalizeRecurringEntries(item.entries)
+        : [];
+    entries.forEach((e) => {
+      if (
+        state.currentMonth !== 'all' &&
+        e.date &&
+        !e.date.startsWith(state.currentMonth)
+      )
+        return;
+      recurringEntryRows.push([
+        item.title || '',
+        e.date || '',
+        getCategoryDisplayLabel(e.category || item.category),
+        getAccountDisplayName(e.account_name || 'Cash'),
+        Number(e.amount || 0),
+        currency,
+        e.note || '',
+      ]);
+    });
+  });
+  const recurringEntryTitleRowIdx =
+    1 + Math.max(recurringSummaryRows.length, 1) + 1;
+  const recurringSheetData = [
+    recurringHeaders,
+    ...(recurringSummaryRows.length > 0
+      ? recurringSummaryRows
+      : [
+          [
+            isZh ? '暂无周期项目' : 'No recurring items',
+            '',
+            0,
+            0,
+            currency,
+            '',
+          ],
+        ]),
+    [],
+    [isZh ? '周期历史记录明细' : 'Recurring Entry Details'],
+    recurringEntryHeaders,
+    ...(recurringEntryRows.length > 0
+      ? recurringEntryRows
+      : [[isZh ? '暂无历史记录' : 'No entries', '', '', '', 0, currency, '']]),
+  ];
+
   return {
     isZh,
     currency,
     records,
     projects,
     claims,
+    recurringItems,
     summaryData,
     ledgerSheetData,
     ledgerFooterStart,
@@ -1211,6 +1330,8 @@ function buildExportReportData() {
     projEntryTitleRowIdx,
     claimsSheetData,
     claimFriendTitleRowIdx,
+    recurringSheetData,
+    recurringEntryTitleRowIdx,
   };
 }
 
@@ -1220,9 +1341,14 @@ function buildExportReportData() {
  */
 async function exportToCSV() {
   const report = buildExportReportData();
-  const { isZh, records, projects, claims } = report;
+  const { isZh, records, projects, claims, recurringItems = [] } = report;
 
-  if (records.length === 0 && projects.length === 0 && claims.length === 0) {
+  if (
+    records.length === 0 &&
+    projects.length === 0 &&
+    claims.length === 0 &&
+    recurringItems.length === 0
+  ) {
     showToast(isZh ? '暂无可导出的数据' : 'No data available to export', true);
     return;
   }
@@ -1253,6 +1379,13 @@ async function exportToCSV() {
     '',
     formatCsvCell(isZh ? '【代垫明细】' : '[Claims]'),
     ...aoaToCsvLines(report.claimsSheetData, [3, 4, 5, 6, 7]),
+    ...(Array.isArray(report.recurringSheetData)
+      ? [
+          '',
+          formatCsvCell(isZh ? '【周期明细】' : '[Recurring]'),
+          ...aoaToCsvLines(report.recurringSheetData, [2, 3, 4]),
+        ]
+      : []),
   ];
 
   const csvContent = '\uFEFF' + allLines.join('\r\n');
@@ -1316,7 +1449,10 @@ function getExportScopedDataset() {
     );
   }
 
-  return { records, projects, claims };
+  const recurringItems = Array.isArray(state.recurringItems)
+    ? [...state.recurringItems]
+    : [];
+  return { records, projects, claims, recurringItems };
 }
 
 function openExportFormatModal() {
@@ -1326,7 +1462,8 @@ function openExportFormatModal() {
   }
   triggerHaptic(10);
   const isZh = state.lang === 'zh';
-  const { records, projects, claims } = getExportScopedDataset();
+  const { records, projects, claims, recurringItems } =
+    getExportScopedDataset();
   const periodLabel =
     state.currentMonth === 'all'
       ? isZh
@@ -1336,8 +1473,8 @@ function openExportFormatModal() {
 
   if (elements.exportScopeSummary) {
     elements.exportScopeSummary.textContent = isZh
-      ? `${periodLabel} · ${records.length} 笔流水 · ${projects.length} 项专款 · ${claims.length} 笔代垫`
-      : `${periodLabel} · ${records.length} records · ${projects.length} projects · ${claims.length} claims`;
+      ? `${periodLabel} · ${records.length} 笔流水 · ${projects.length} 项专款 · ${claims.length} 笔代垫 · ${recurringItems.length} 项周期`
+      : `${periodLabel} · ${records.length} records · ${projects.length} projects · ${claims.length} claims · ${recurringItems.length} recurring items`;
   }
 
   elements.exportFormatModal.classList.remove('hidden');
@@ -1469,9 +1606,14 @@ function applyExcelSheetStyles(
 
 async function exportToExcel() {
   const report = buildExportReportData();
-  const { isZh, records, projects, claims } = report;
+  const { isZh, records, projects, claims, recurringItems = [] } = report;
 
-  if (records.length === 0 && projects.length === 0 && claims.length === 0) {
+  if (
+    records.length === 0 &&
+    projects.length === 0 &&
+    claims.length === 0 &&
+    recurringItems.length === 0
+  ) {
     showToast(isZh ? '暂无可导出的数据' : 'No data available to export', true);
     return;
   }
@@ -1552,6 +1694,26 @@ async function exportToExcel() {
     },
   );
   XLSX.utils.book_append_sheet(wb, wsClaims, isZh ? '代垫明细' : 'Claims');
+
+  // Sheet 5: Recurring
+  if (Array.isArray(report.recurringSheetData)) {
+    const wsRecurring = XLSX.utils.aoa_to_sheet(report.recurringSheetData);
+    applyExcelSheetStyles(
+      XLSX,
+      wsRecurring,
+      [0, report.recurringEntryTitleRowIdx + 1],
+      [22, 16, 14, 16, 14, 10, 24],
+      {
+        titleRowIndices: [report.recurringEntryTitleRowIdx],
+        currencyCols: [2, 3, 4],
+      },
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      wsRecurring,
+      isZh ? '周期明细' : 'Recurring',
+    );
+  }
 
   const wbOut = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   const blob = new Blob([wbOut], {

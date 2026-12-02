@@ -591,6 +591,43 @@ const LedgerStore = {
       return adapter.setBudget(month, amount);
     },
   },
+
+  recurring: {
+    list() {
+      const userKey = state.user?.id || 'guest';
+      try {
+        const raw = localStorage.getItem(`ledger_recurring_${userKey}`);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.filter((i) => i && i.id) : [];
+      } catch (e) {
+        return [];
+      }
+    },
+    async saveAll(items, syncCloudMeta = true) {
+      const userKey = state.user?.id || 'guest';
+      const dirtyKey = `ledger_recurring_dirty_${userKey}`;
+      localStorage.setItem(
+        `ledger_recurring_${userKey}`,
+        JSON.stringify(items),
+      );
+      if (syncCloudMeta) {
+        localStorage.setItem(dirtyKey, '1');
+        if (state.user?.id && typeof syncUserProfileToCloud === 'function') {
+          try {
+            const ok = await syncUserProfileToCloud({
+              ledger_recurring_items: items,
+            });
+            if (ok !== false) localStorage.removeItem(dirtyKey);
+          } catch (e) {
+            console.error('Failed to sync recurring items to cloud:', e);
+          }
+        }
+      } else {
+        localStorage.removeItem(dirtyKey);
+      }
+      return true;
+    },
+  },
 };
 
 window.LedgerStore = LedgerStore;

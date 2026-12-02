@@ -744,6 +744,43 @@ function updateAuthUI(user) {
       renderBudgetTracker();
     }
 
+    if (Array.isArray(meta.ledger_recurring_items)) {
+      if (typeof loadRecurringItems === 'function') loadRecurringItems();
+      const deletedRecurring = getDeletedIdsSet(
+        `ledger_deleted_recurring_${user.id}`,
+      );
+      const byId = new Map();
+      meta.ledger_recurring_items.forEach((item) => {
+        if (item && item.id && !deletedRecurring.has(String(item.id))) {
+          byId.set(String(item.id), item);
+        }
+      });
+      (state.recurringItems || []).forEach((localItem) => {
+        if (
+          !localItem ||
+          !localItem.id ||
+          deletedRecurring.has(String(localItem.id))
+        ) {
+          return;
+        }
+        const cloudItem = byId.get(String(localItem.id));
+        if (
+          !cloudItem ||
+          String(localItem.updated_at || '') >=
+            String(cloudItem.updated_at || '')
+        ) {
+          byId.set(String(localItem.id), localItem);
+        }
+      });
+      const hasDirtyRecurring =
+        localStorage.getItem(`ledger_recurring_dirty_${user.id}`) === '1';
+      if (typeof saveRecurringItems === 'function') {
+        saveRecurringItems(Array.from(byId.values()), hasDirtyRecurring);
+      }
+      if (typeof renderRecurringItems === 'function') renderRecurringItems();
+      renderBudgetTracker();
+    }
+
     const displayName = getUserDisplayName(user);
     if (elements.userName) elements.userName.textContent = displayName;
     if (elements.dropdownUserName) {
@@ -814,6 +851,16 @@ function hydrateLocalCacheImmediately() {
       const parsedTopUps = rawTopUps ? JSON.parse(rawTopUps) : null;
       if (parsedTopUps && typeof parsedTopUps === 'object') {
         state.budgetTopUps = parsedTopUps;
+      }
+    } catch (e) {}
+
+    try {
+      const rawRecurring = localStorage.getItem(`ledger_recurring_${userKey}`);
+      const parsedRecurring = rawRecurring ? JSON.parse(rawRecurring) : [];
+      if (Array.isArray(parsedRecurring)) {
+        state.recurringItems = parsedRecurring.filter(
+          (item) => item && item.id,
+        );
       }
     } catch (e) {}
 

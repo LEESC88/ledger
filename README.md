@@ -34,13 +34,13 @@ Install and run **MonetaX** directly on your Android phone without needing to ho
 
 ---
 
-## What's New in v1.6.3 (Architecture Deepening & End-to-End Wiring)
+## What's New in v1.6.4 (Recurring Expense Projects, Dynamic Ledger Filters & 5-Sheet Export)
 
-* **UI Modules Wired to `LedgerDomain`**: Connected [public/js/domain.mjs](public/js/domain.mjs) pure calculation functions into `sync.js` (monthly summary), `analytics.js` (budget pool), `projects.js` (sinking fund progress), `claims.js` (split bill share), and `settings.js` (logging streak), all precached by SW `v1.6.3`.
-* **Deepened `LedgerStore` Persistence Facade**: Delegated offline draft sync (`syncOfflineDrafts`) to `LedgerStore.records.create()`, added unified `list()` read APIs (`records`, `projects`, `claims`) across `SupabaseAdapter` and `LocalApiAdapter`, and removed redundant middle-man wrappers.
-* **Backend Multi-Tenant Enforcement**: Wired `@TenantId()` across all 4 NestJS controllers (24 routes) and integrated `TenantRepository` into `ProjectsService` and `ClaimsService`, with `TenantScopedEntity` aligned to nullable `userId?: string`.
-* **Codebase Hygiene & Verification**: Removed unused `app-state.mjs` module, deduplicated adapter fallback logic in `store.js`, and verified with `oxlint`, `nest build`, and `vitest` (13/13 passing).
-* **v1.6.2 & v1.6.1 Foundation**: `LedgerStore` (Ports & Adapters), `LedgerDomain` ESM, `TenantRepository` SQLite integration tests, GitHub Secrets APK signing, HTTPS-only Android traffic & OTA CDN allowlist, and `127.0.0.1` local NestJS loopback binding.
+* **Recurring Expense Projects ([public/js/recurring.js](public/js/recurring.js))**: Added dedicated Recurring tab in Projects with monthly & yearly totals, recorded history timeline, locked-category entry logging (`openRecurringLogModal`), confirmation modals on delete, privacy-mode blur, and bidirectional sync with main ledger edits/deletions.
+* **Dual-Segment Monthly Budget Bar ([public/js/analytics.js](public/js/analytics.js) & [public/js/domain.mjs](public/js/domain.mjs))**: Unified `computeBudgetPool()` to render logged recurring expenses (indigo) and daily spending (cyan/warning/danger) in a single progress bar without double-counting.
+* **Transactions Sorting & Dynamic Category Filter ([public/js/records.js](public/js/records.js))**: Added cycle sort button (`Default -> High-Low -> Low-High`) with cross-day flat view and dynamic category dropdown showing only active categories in scope.
+* **5-Sheet Excel (`.xlsx`) & CSV Export**: Included **Recurring / 周期明细** sheet alongside Summary, Ledger, Projects, and Claims, plus offline dirty-flag sync (`LedgerStore.recurring`) and mobile responsive fixes.
+* **v1.6.3 & Earlier Foundation**: `LedgerDomain`, `LedgerStore` (Ports & Adapters), `TenantRepository` + `@TenantId()`, GitHub Secrets APK signing, HTTPS-only Android traffic & OTA CDN allowlist, and `127.0.0.1` loopback binding.
 
 ---
 

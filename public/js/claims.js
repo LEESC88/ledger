@@ -274,7 +274,8 @@ function renderClaims() {
         <div class="empty-icon-wrap" style="display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--brand-cyan-subtle); color: var(--brand-cyan); margin-bottom: 12px;">
           ${SVG_ICONS.claims}
         </div>
-        <h4 style="font-weight: 700; color: var(--text-primary); margin: 0;">${t('claims_empty')}</h4>
+        <h4 style="font-weight: 700; color: var(--text-primary); margin: 0 0 6px 0;">${t('claims_empty')}</h4>
+        <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0;">${escapeHtml(t('claims_empty_desc'))}</p>
       </div>
     `;
     return;

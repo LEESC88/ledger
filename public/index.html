@@ -460,6 +460,33 @@
                   </button>
                 </div>
 
+                <!-- Amount Sort Cycle Button (Default -> High-Low -> Low-High) -->
+                <button
+                  type="button"
+                  id="recordSortBtn"
+                  class="btn-sort-toggle"
+                  title="Default (Date)"
+                  aria-label="Sort transactions"
+                  data-sort-mode="date_desc"
+                >
+                  <svg
+                    class="sort-btn-icon"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <line x1="4" y1="6" x2="20" y2="6"></line>
+                    <line x1="7" y1="12" x2="17" y2="12"></line>
+                    <line x1="10" y1="18" x2="14" y2="18"></line>
+                  </svg>
+                  <span class="sort-btn-label hidden"></span>
+                </button>
+
                 <!--Desktop + Create Trigger -->
                 <button
                   type="button"
@@ -528,6 +555,15 @@
                 </option>
                 <option value="Credit Card" data-i18n="account_credit">
                   Credit Card
+                </option>
+              </select>
+              <select
+                id="categoryFilterSelect"
+                class="header-select category-filter-select"
+                aria-label="Filter by category"
+              >
+                <option value="all" data-i18n="filter_all_categories">
+                  All Categories
                 </option>
               </select>
               <span id="searchResultCount" class="search-result-count hidden"
@@ -695,7 +731,7 @@
            ================================================================= -->
         <section id="pageProjects" class="app-page hidden" data-page="projects">
           <div class="projects-page-container">
-            <!-- Segmented Control: [ Sinking Funds ] [ Split Bills & Claims ] -->
+            <!-- Segmented Control: [ Sinking Funds ] [ Recurring ] [ Split Bills & Claims ] -->
             <div class="segmented-control projects-tab-switch">
               <button
                 type="button"
@@ -704,6 +740,14 @@
                 data-project-tab="sinking"
               >
                 <span data-i18n="tab_sinking_funds">Sinking Funds</span>
+              </button>
+              <button
+                type="button"
+                class="segment-btn"
+                id="tabRecurringBtn"
+                data-project-tab="recurring"
+              >
+                <span data-i18n="tab_recurring">Recurring</span>
               </button>
               <button
                 type="button"
@@ -734,7 +778,36 @@
               </div>
             </div>
 
-            <!-- Tab 2: Split Bills & Claims View -->
+            <!-- Tab 2: Recurring Fixed Bills View -->
+            <div id="recurringView" class="projects-tab-content hidden">
+              <!-- Summary Monthly Fixed Banner (Reuses Claims Summary Card Design) -->
+              <div class="claims-summary-card">
+                <div class="claims-summary-meta">
+                  <span
+                    class="claims-summary-label"
+                    data-i18n="recurring_monthly_total"
+                    >Monthly Fixed Total</span
+                  >
+                  <strong
+                    id="recurringMonthlyTotalVal"
+                    class="claims-summary-amount"
+                    >RM 0.00</strong
+                  >
+                </div>
+                <button
+                  type="button"
+                  id="openNewRecurringBtn"
+                  class="btn-claim-action"
+                >
+                  <span data-i18n="btn_new_recurring">+ 新建周期</span>
+                </button>
+              </div>
+              <div id="recurringList" class="projects-card-grid">
+                <!-- Dynamically populated by JS modules -->
+              </div>
+            </div>
+
+            <!-- Tab 3: Split Bills & Claims View -->
             <div id="claimsView" class="projects-tab-content hidden">
               <!-- Summary Pending Banner -->
               <div class="claims-summary-card">
@@ -883,7 +956,13 @@
               </div>
 
               <div class="budget-progress-block">
-                <div class="budget-bar-track">
+                <div class="budget-bar-track budget-bar-track-dual">
+                  <div
+                    id="budgetRecurringBar"
+                    class="budget-bar-recurring"
+                    style="width: 0%"
+                    title="Recurring Fixed Bills"
+                  ></div>
                   <div
                     id="budgetProgressBar"
                     class="budget-bar-fill progress-normal"
@@ -3804,6 +3883,126 @@
       </div>
     </div>
 
+    <!-- Recurring Project Create / Detail & History Modal -->
+    <div
+      id="recurringModal"
+      class="modal-overlay create-sheet-overlay hidden"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div class="modal-dialog create-sheet-dialog">
+        <div class="sheet-drag-handle" aria-hidden="true"></div>
+        <div class="create-sheet-header">
+          <div class="create-sheet-title-wrap">
+            <h3
+              id="recurringModalTitle"
+              class="modal-title"
+              data-i18n="recurring_modal_title"
+            >
+              New Recurring Item
+            </h3>
+          </div>
+          <button
+            type="button"
+            id="closeRecurringModalBtn"
+            class="btn-close-modal"
+            aria-label="Close"
+          >
+            &times;
+          </button>
+        </div>
+
+        <form id="recurringForm" class="create-sheet-form" novalidate onsubmit="event.preventDefault();">
+          <!-- Detail Stats (Shown only when viewing/editing an existing recurring item) -->
+          <div id="recurringDetailStats" class="recurring-detail-stats hidden">
+            <div class="recurring-stat-box">
+              <span id="recurringStatMonthLabel" class="recurring-stat-label">本月已记</span>
+              <strong id="recurringStatMonthVal" class="recurring-stat-val mono-amount">RM 0.00</strong>
+            </div>
+            <div class="recurring-stat-box">
+              <span id="recurringStatYearLabel" class="recurring-stat-label">本年累计</span>
+              <strong id="recurringStatYearVal" class="recurring-stat-val mono-amount">RM 0.00</strong>
+            </div>
+          </div>
+
+          <!-- Recurring Project Name & Optional Note -->
+          <div class="create-meta-grid">
+            <div class="create-field-group">
+              <label for="recurringTitleInput" class="field-label" data-i18n="project_name_label">
+                名称
+              </label>
+              <input
+                type="text"
+                id="recurringTitleInput"
+                class="clean-form-input"
+                placeholder="例如：水电费 / 房租 / 车油"
+                maxlength="60"
+              />
+            </div>
+            <div class="create-field-group">
+              <label for="recurringDescInput" class="field-label" data-i18n="col_note">
+                备注
+              </label>
+              <input
+                type="text"
+                id="recurringDescInput"
+                class="clean-form-input"
+                data-i18n-placeholder="note_placeholder"
+                placeholder="添加备注说明（选填）..."
+                maxlength="120"
+              />
+            </div>
+          </div>
+
+          <!-- Bound Expense Category Grid (Fixed for this recurring item) -->
+          <div class="category-picker-section">
+            <label class="field-label" data-i18n="col_category">Category</label>
+            <select
+              id="recurringCategorySelect"
+              class="field-select hidden"
+            ></select>
+            <div id="recurringCategoryGrid" class="category-chip-grid"></div>
+          </div>
+
+          <!-- Save Project Settings Button -->
+          <button
+            type="button"
+            id="saveRecurringBtn"
+            class="btn-submit create-submit-btn"
+          >
+            <span data-i18n="save">Save</span>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </button>
+
+          <!-- Recorded History Entries (Shown when viewing an existing recurring item, matches Sinking Fund Detail) -->
+          <div id="recurringHistorySection" class="project-entries-section hidden">
+            <div class="recurring-detail-history-header">
+              <label class="field-label" id="recurringHistoryTitle">历史记录</label>
+              <button
+                type="button"
+                id="recurringDetailLogBtn"
+                class="btn-card-action btn-action-settle"
+              >
+                <span data-i18n="recurring_action_log">记一笔</span>
+              </button>
+            </div>
+            <div id="recurringEntriesList" class="project-entries-list"></div>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <script src="/vendor/jszip.min.js"></script>
     <script src="i18n.js"></script>
     <script src="js/core.js"></script>
@@ -3815,6 +4014,7 @@
     <script src="js/analytics.js"></script>
     <script src="js/settings.js"></script>
     <script src="js/projects.js"></script>
+    <script src="js/recurring.js"></script>
     <script src="js/claims.js"></script>
     <script src="js/main.js"></script>
   </body>

@@ -7,7 +7,7 @@
  * ============================================================================
  */
 // Current Client Release Version
-const APP_VERSION = '1.6.3';
+const APP_VERSION = '1.6.4';
 
 // Default BaaS Cloud Configuration (Decoded from safe payload, overridable by window.__ENV__)
 const SUPABASE_DEFAULT_CONFIG = {
@@ -82,6 +82,9 @@ const SVG_ICONS = {
   download: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`,
   archive: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"></path><path d="M10 12h4"></path></svg>`,
   copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>`,
+  edit: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>`,
+  close: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
+  repeat: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>`,
 };
 
 // Visual Category Metadata (Line Icons, High-Contrast Palette Colors & Bilingual Labels)
@@ -202,6 +205,9 @@ let state = {
   summary: null,
   projects: [],
   claims: [],
+  recurringItems: [],
+  editingRecurringId: null,
+  activeRecurringLogId: null,
   budgetTopUps: {},
   activeProjectTab: 'sinking',
   activeProjectId: null,
@@ -219,6 +225,8 @@ let state = {
   lastClaimReceiveMethod: 'eWallet',
   pendingClaimReceiveAction: null,
   selectedAccountsMonth: 'current',
+  selectedCategoryFilter: 'all',
+  recordSortMode: 'date_desc',
   editingRecordId: null,
   pendingReceiptDataUrl: null,
   pendingReceiptSizeKb: 0,
@@ -345,15 +353,40 @@ const elements = {
   searchInput: document.getElementById('searchInput'),
   clearSearchBtn: document.getElementById('clearSearchBtn'),
   searchResultCount: document.getElementById('searchResultCount'),
+  categoryFilterSelect: document.getElementById('categoryFilterSelect'),
+  recordSortBtn: document.getElementById('recordSortBtn'),
 
   // Projects & Claims Module Elements
   pageProjects: document.getElementById('pageProjects'),
   openNewProjectBtn: document.getElementById('openNewProjectBtn'),
   tabSinkingFundsBtn: document.getElementById('tabSinkingFundsBtn'),
+  tabRecurringBtn: document.getElementById('tabRecurringBtn'),
   tabClaimsBtn: document.getElementById('tabClaimsBtn'),
   sinkingFundsView: document.getElementById('sinkingFundsView'),
+  recurringView: document.getElementById('recurringView'),
   claimsView: document.getElementById('claimsView'),
   sinkingFundsList: document.getElementById('sinkingFundsList'),
+  recurringList: document.getElementById('recurringList'),
+  recurringMonthlyTotalVal: document.getElementById('recurringMonthlyTotalVal'),
+  openNewRecurringBtn: document.getElementById('openNewRecurringBtn'),
+  recurringModal: document.getElementById('recurringModal'),
+  recurringModalTitle: document.getElementById('recurringModalTitle'),
+  closeRecurringModalBtn: document.getElementById('closeRecurringModalBtn'),
+  saveRecurringBtn: document.getElementById('saveRecurringBtn'),
+  recurringTitleInput: document.getElementById('recurringTitleInput'),
+  recurringDescInput: document.getElementById('recurringDescInput'),
+  recurringCategorySelect: document.getElementById('recurringCategorySelect'),
+  recurringCategoryGrid: document.getElementById('recurringCategoryGrid'),
+  recurringDetailStats: document.getElementById('recurringDetailStats'),
+  recurringStatMonthLabel: document.getElementById('recurringStatMonthLabel'),
+  recurringStatMonthVal: document.getElementById('recurringStatMonthVal'),
+  recurringStatYearLabel: document.getElementById('recurringStatYearLabel'),
+  recurringStatYearVal: document.getElementById('recurringStatYearVal'),
+  recurringHistorySection: document.getElementById('recurringHistorySection'),
+  recurringHistoryTitle: document.getElementById('recurringHistoryTitle'),
+  recurringDetailLogBtn: document.getElementById('recurringDetailLogBtn'),
+  recurringEntriesList: document.getElementById('recurringEntriesList'),
+  budgetRecurringBar: document.getElementById('budgetRecurringBar'),
   claimsList: document.getElementById('claimsList'),
   claimsPendingTotalVal: document.getElementById('claimsPendingTotalVal'),
   openNewClaimBtn: document.getElementById('openNewClaimBtn'),

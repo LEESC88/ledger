@@ -59,10 +59,34 @@ describe('LedgerDomain (Pure Financial Calculations)', () => {
     expect(warn).toEqual({
       effectiveBudget: 1000,
       spent: 850,
+      recurring: 0,
+      totalUsed: 850,
       remaining: 150,
       usagePercent: 85,
+      recurringPct: 0,
+      dailyPct: 85,
       status: 'warning',
     });
+
+    const dual = domain.computeBudgetPool({
+      baseBudget: 1000,
+      totalExpense: 400,
+      recurringTotal: 350,
+    });
+    expect(dual.recurringPct).toBe(35);
+    expect(dual.dailyPct).toBe(40);
+    expect(dual.totalUsed).toBe(750);
+    expect(dual.remaining).toBe(250);
+    expect(dual.status).toBe('normal');
+
+    const capped = domain.computeBudgetPool({
+      baseBudget: 1000,
+      totalExpense: 500,
+      recurringTotal: 800,
+    });
+    expect(capped.recurringPct).toBe(80);
+    expect(capped.dailyPct).toBe(20);
+    expect(capped.status).toBe('danger');
 
     const over = domain.computeBudgetPool({
       baseBudget: 0,
