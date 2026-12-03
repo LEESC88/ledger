@@ -61,7 +61,7 @@ Built on a **Local-First + Direct Supabase Cloud (PostgreSQL)** architecture, Mo
 ### 🏗️ System Architecture
 
 <div align="center">
-  <a href="https://htmlpreview.github.io/?https://github.com/LEESC88/ledger/blob/master/docs/architecture.html" target="_blank" title="Click to open interactive architecture diagram / 点击查看交互式高清架构图">
+  <a href="https://htmlpreview.github.io/?https://github.com/LEESC88/ledger/blob/master/docs/architecture.html" target="_blank" title="Click to open interactive architecture diagram">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
       <source media="(prefers-color-scheme: light)" srcset="docs/architecture-light.png">
@@ -244,15 +244,15 @@ cd android
 ### 🏛️ 2. 系统技术架构与核心分层
 
 <div align="center">
-  <a href="https://htmlpreview.github.io/?https://github.com/LEESC88/ledger/blob/master/docs/architecture.html" target="_blank" title="点击查看交互式高清架构图 / Click to open interactive architecture diagram">
+  <a href="https://htmlpreview.github.io/?https://github.com/LEESC88/ledger/blob/master/docs/architecture-zh.html" target="_blank" title="点击查看交互式高清架构图">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset="docs/architecture-light.png">
-      <img alt="MonetaX 系统技术架构" src="docs/architecture-dark.png" width="100%" />
+      <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-zh-dark.png">
+      <source media="(prefers-color-scheme: light)" srcset="docs/architecture-zh-light.png">
+      <img alt="MonetaX 系统技术架构" src="docs/architecture-zh-dark.png" width="100%" />
     </picture>
   </a>
   <p>
-    🔍 <b><a href="https://htmlpreview.github.io/?https://github.com/LEESC88/ledger/blob/master/docs/architecture.html" target="_blank">点击此处全屏打开高清交互式架构图（支持节点点击溯源、引导视图与高亮）</a></b> • <b><a href="docs/architecture.html">查看本地 HTML 文件</a></b>
+    🔍 <b><a href="https://htmlpreview.github.io/?https://github.com/LEESC88/ledger/blob/master/docs/architecture-zh.html" target="_blank">点击此处全屏打开高清交互式架构图（支持节点点击溯源、引导视图与高亮）</a></b> • <b><a href="docs/architecture-zh.html">查看本地 HTML 文件</a></b>
   </p>
 </div>
 
