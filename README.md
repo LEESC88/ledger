@@ -78,9 +78,9 @@ MonetaX follows a clean **Three-Tier Local-First + Dual-Track Persistence** arch
 1. **Client Runtime & Local-First Engine Layer (终端与 Local-First 引擎层)**
    * **Android Native Shell (`Capacitor 6`)**: Native WebView wrapper with deep-link OAuth callback (`com.leesc88.ledger://oauth`), native `FileProvider` share intent (`XLSX` / `CSV` / `ZIP` / Receipt Images), and `NativeUpdater` in-app APK installer.
    * **Dual-Source OTA Engine (`public/js/updater.js`)**: Parallel polling against GitHub Releases API and `version.json` with unified `forceUpdate` / `minSupportedVersion` policy evaluation, real-time download progress bridge, and package installer invocation.
-   * **Modular Responsive SPA (`4 CSS + 9 Vanilla ES2022 JS`)**: Zero-virtual-DOM modular architecture featuring fluid drag physics, 360° Anti-Peeking privacy mode, Chart.js 4 visual analytics, unified 4-sheet Excel (`.xlsx`) & CSV report exporter, and bilingual i18n (`zh-CN`, `en`).
-   * **Local-First Sync Coordinator (`public/js/sync.js`)**: Instant optimistic CRUD with unified offline draft + `metaQueue` auto-replay for Records, Projects, Split Claims, and offline `data:image/` receipts.
-   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.6.2`) and resilient local vault with offline replay queues.
+   * **Modular Responsive SPA (`4 CSS + 12 Vanilla ES2022 JS/MJS`)**: Zero-virtual-DOM modular architecture (`LedgerDomain` ESM, `LedgerStore` Ports & Adapters, standalone `recurring.js`), 360° Anti-Peeking privacy mode, Chart.js 4 visual analytics, unified 5-sheet Excel (`.xlsx`) & CSV report exporter, and bilingual i18n (`zh-CN`, `en`).
+   * **Local-First Sync Coordinator (`public/js/sync.js`)**: Instant optimistic CRUD with unified offline draft + `metaQueue` auto-replay and dirty-flag sync for Records, Projects, Recurring Items, Split Claims, and offline `data:image/` receipts.
+   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.6.5`) and resilient local vault with offline replay queues.
 
 2. **Server Gateway & Cloud Sync Control Layer (服务网关与云同步控制层)**
    * **Release Manifest & Signing**: `version.json` endpoint coupled with CI `[FORCE]` / `[MIN:...]` policy tags and production V1/V2 keystore signatures.
@@ -206,6 +206,13 @@ cd android
 
 ## 🇨🇳 中文文档 (Chinese Documentation)
 
+### v1.6.5 最新版本亮点
+* **周期固定项目管理 (`public/js/recurring.js`)**：新增「周期固定」标签页，支持查看本月已记与本年累计、历史记录明细、锁定分类记一笔（金额与支付账户自由填写）、删除二次确认与防窥模糊，并与总账明细增删改双向同步。
+* **一体化双段月度预算条 (`LedgerDomain` + `analytics.js`)**：在单条预算进度条中以靛蓝（本月周期已记）+ 青绿/预警色（其余日常消费）分段展示，零重复计算。
+* **明细筛选与金额排序 (`public/js/records.js`)**：新增金额循环排序（默认按天分组 / 高-低 / 低-高跨天平铺）与动态分类下拉框（仅展示当前范围内实际存在记录的分类）。
+* **代垫收款期限与跨月可见 (`public/js/claims.js`)**：沿用专款时限引擎支持代垫收款期限设置与倒计时/超期提示；未结清代垫自动顺延至后续月份可见，结清后自动归档。
+* **5 工作表 Excel (`.xlsx`) & CSV 导出**：在收支汇总、日常流水、专款明细、代垫明细基础上新增第 5 个「周期明细」工作表；全站图标统一为线性 SVG。
+
 ### 📖 目录
 1. [项目愿景与设计哲学](#-1-项目愿景与设计哲学)
 2. [系统技术架构与核心分层](#-2-系统技术架构与核心分层)
@@ -252,26 +259,23 @@ cd android
 MonetaX 整体遵循 **“三层拓扑 · 本地优先 · 存储双轨 · 零延迟交互”** 的生产级系统架构设计，经由 Archify 校验并深度映射至代码实现仓库：
 
 #### 架构三层核心划分：
-1. **终端与 Local-First 引擎层 (`Client Runtime`)**：
-   * **Android 原生容器 (`Capacitor 6`)**：托管原生 WebView，封装 `com.leesc88.ledger://oauth` 深度链接唤醒、原生 `FileProvider` 分享 Intent（支持 XLSX / CSV / ZIP / 收据原图）及 `NativeUpdater` 原生安装器桥接。
-   * **双源 OTA 更新引擎 (`public/js/updater.js`)**：并行融合 GitHub Releases API 与 `version.json` 策略字段（`forceUpdate` / `minSupportedVersion`），实时回传 APK 下载进度并调起原生安装。
-   * **模块化响应式 SPA (`4 CSS + 9 Vanilla ES2022 JS`)**：零虚拟 DOM 轻量模块化架构，包含四大视图、360° 防窥私密模式 (`👁️`)、Chart.js 4 图表、统一 4 工作表 Excel (`.xlsx`) & CSV 导出器与中英双语字典。
-   * **Local-First 同步协调器 (`public/js/sync.js`)**：乐观 UI 毫秒级响应，断网自动将日常流水、专款、代垫与离线凭证图纳入持久化重放队列（`offlineQueue` + `metaQueue`），联网后自动静默补传。
-   * **PWA 离线缓存服务 & 本地金库**：`public/sw.js`（缓存 `v1.6.2`）预缓存全部模块化前端资产，保障离线秒开。
+1. **客户端运行层 (`Client Runtime · PWA & Capacitor Android`)**：
+   * **Android 原生容器 (`Capacitor 6`)**：托管原生 WebView，封装 `com.leesc88.ledger://oauth` 深度链接唤醒、原生 `FileProvider` 分享 Intent（支持 XLSX / CSV / ZIP / 收据原图）及 `NativeUpdater` 原生安装器桥接（仅允许 HTTPS 与受信任白名单域名）。
+   * **模块化响应式 SPA (`4 CSS + 12 Vanilla ES2022 JS/MJS`)**：零虚拟 DOM 轻量架构，拆分为账单、专款、周期固定 (`recurring.js`)、代垫、分析与设置等模块；支持 360° 防窥私密模式、Chart.js 4 图表、统一 5 工作表 Excel (`.xlsx`) & CSV 导出与中英双语字典。
+   * **纯金融计算域 (`LedgerDomain · public/js/domain.mjs`)**：零 DOM 原生 ES Module，集中承载双段月度预算池、月度汇总、连续打卡、AA 分账与专款进度计算，配套 Vitest 单元测试。
+   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.6.5`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.6.5`）、`localStorage` 首帧秒开、离线重放队列与脏标记回推，弱网断网不丢改。
 
-2. **服务网关与云同步控制层 (`Server & Sync Tier`)**：
-   * **版本清单与签名配置**：`version.json` 客户端元数据、CI `[FORCE]` / `[MIN:...]` 策略标签与 Gradle V1/V2 签名体系。
-   * **NestJS 12 模块化后端（可选本地服务）**：严格划分为 `Records`（账单）、`Budgets`（预算）、`Projects`（专款）、`Claims`（代垫分摊）四大模块，全局 `ValidationPipe` 强校验输入。
-   * **Supabase 认证与云同步**：Google OAuth 2.0 PKCE 认证会话恢复与全量双向云端同步器。
+2. **Supabase 云端主通道 (`Supabase Cloud Primary Tier`)**：
+   * **身份与元数据 (`Google OAuth PKCE + user_metadata`)**：会话自动恢复，云端同步周期项目、代垫期限、预算追加与个人偏好设置。
+   * **云端数据库与凭证存储 (`PostgreSQL RLS + Storage`)**：在数据库底层通过行级安全策略（RLS）实现严格的多租户财务隐私隔离，同时托管压缩后的 WebP 收据凭证图。
 
-3. **持久化与云端分发层 (`Storage & Cloud Tier`)**：
-   * **GitHub Releases 分发**：全球 CDN 高速下发最新签名的 `MonetaX.apk` 安装包。
-   * **SQLite 本地关系库**：基于 `better-sqlite3` 与 TypeORM 的本地 `data/ledger.db`，开箱即用。
-   * **Supabase 云端金库**：托管于云端 PostgreSQL，采用行级安全策略（RLS）与 `user_metadata` 保障严格的多租户财务隐私隔离。
+3. **可选本地后端 (`Optional Local Backend · Loopback :3000`)**：
+   * **NestJS 12 本地服务**：默认仅绑定 `127.0.0.1`，严格划分为 `Records`、`Budgets`、`Projects`、`Claims` 四大模块，通过 `@TenantId()` 与 `TenantRepository` 强制多租户查询隔离与 `ValidationPipe` 校验。
+   * **SQLite 本地关系库**：基于 `better-sqlite3` 与 TypeORM 的本地 `data/ledger.db`，无网本地部署开箱即用。
 
 #### 技术选型亮点对比：
 
-| 维度 | 传统混合记账 App | LEDGER 架构优势 |
+| 维度 | 传统混合记账 App | MonetaX 架构优势 |
 | :--- | :--- | :--- |
 | **前端框架** | React / Vue / Angular (打包体积 15MB+) | **Modern Vanilla JS** (打包体积仅 3.8MB，零虚拟 DOM 开销) |
 | **网络模式** | Cloud-First (无网络时报红甚至无法进入) | **Local-First** (离线秒记，后台自动重试增量同步) |
