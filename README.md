@@ -34,13 +34,12 @@ Install and run **MonetaX** directly on your Android phone without needing to ho
 
 ---
 
-## What's New in v1.6.4 (Recurring Expense Projects, Dynamic Ledger Filters & 5-Sheet Export)
+## What's New in v1.6.5 (Recurring Logging Fix, Claims Repayment Timeframe & Icon Consistency)
 
-* **Recurring Expense Projects ([public/js/recurring.js](public/js/recurring.js))**: Added dedicated Recurring tab in Projects with monthly & yearly totals, recorded history timeline, locked-category entry logging (`openRecurringLogModal`), confirmation modals on delete, privacy-mode blur, and bidirectional sync with main ledger edits/deletions.
-* **Dual-Segment Monthly Budget Bar ([public/js/analytics.js](public/js/analytics.js) & [public/js/domain.mjs](public/js/domain.mjs))**: Unified `computeBudgetPool()` to render logged recurring expenses (indigo) and daily spending (cyan/warning/danger) in a single progress bar without double-counting.
-* **Transactions Sorting & Dynamic Category Filter ([public/js/records.js](public/js/records.js))**: Added cycle sort button (`Default -> High-Low -> Low-High`) with cross-day flat view and dynamic category dropdown showing only active categories in scope.
-* **5-Sheet Excel (`.xlsx`) & CSV Export**: Included **Recurring / 周期明细** sheet alongside Summary, Ledger, Projects, and Claims, plus offline dirty-flag sync (`LedgerStore.recurring`) and mobile responsive fixes.
-* **v1.6.3 & Earlier Foundation**: `LedgerDomain`, `LedgerStore` (Ports & Adapters), `TenantRepository` + `@TenantId()`, GitHub Secrets APK signing, HTTPS-only Android traffic & OTA CDN allowlist, and `127.0.0.1` loopback binding.
+* **Recurring Logging Attachment Fix ([public/js/records.js](public/js/records.js) & [public/js/sync.js](public/js/sync.js))**: Captured `activeRecurringLogId` before `closeCreateModal()` clears it and returned the exact `draftRecord` from `saveOfflineRecord()`, ensuring both online and offline recurring entries attach reliably to their recurring card and totals.
+* **Claims Repayment Timeframe & Cross-Month Visibility ([public/js/claims.js](public/js/claims.js) & [public/js/projects.js](public/js/projects.js))**: Reused `applyProjectTimeframeUI()` / `computeTimeframeDates()` / `formatProjectTimeframeBadge()` for Claims repayment deadlines, preserved local timeframe metadata during cloud sync, and carried unsettled claims across months until settled.
+* **Full Linear SVG Icon Consistency ([public/index.html](public/index.html), [public/i18n.js](public/i18n.js))**: Replaced all remaining Unicode `✎`/`✕` icons across Sinking Funds, Claims, and Search clear buttons with linear SVG, and removed the duplicate `+` from the Top Up budget button.
+* **v1.6.4 & Earlier Foundation**: Standalone `public/js/recurring.js`, dual-segment monthly budget bar, dynamic transaction category filter & amount sort, 5-sheet Excel/CSV export, `LedgerDomain`, `LedgerStore`, `TenantRepository`, and GitHub Secrets APK signing.
 
 ---
 

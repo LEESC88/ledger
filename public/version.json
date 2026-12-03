@@ -1,8 +1,8 @@
 {
-  "version": "1.6.4",
+  "version": "1.6.5",
   "minSupportedVersion": "1.5.8",
   "forceUpdate": false,
-  "releaseDate": "2026-12-02",
+  "releaseDate": "2026-12-03",
   "apkUrl": "https://github.com/LEESC88/ledger/releases/latest/download/MonetaX.apk",
-  "notes": "MonetaX v1.6.4: Recurring expense projects with history tracking, locked-category logging, dual-segment monthly budget bar, dynamic transaction category filter & amount sorting, 5-sheet Excel/CSV export with Recurring details, offline dirty-flag sync, and mobile responsive polish."
+  "notes": "MonetaX v1.6.5: Fixed recurring project logging attachment (online & offline draftId consistency), added Claims repayment timeframe & cross-month unsettled visibility reusing Sinking Funds timeframe logic, unified all remaining edit/close icons to linear SVG, and removed duplicate + in Top Up budget button."
 }

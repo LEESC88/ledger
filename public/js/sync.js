@@ -322,6 +322,7 @@ function saveOfflineRecord(payload) {
   if (elements.inputAmount) elements.inputAmount.value = '';
   if (elements.inputNote) elements.inputNote.value = '';
   closeCreateModal();
+  return draftRecord;
 }
 
 /**

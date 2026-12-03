@@ -1036,6 +1036,7 @@ async function executeRecordUpdate(editingId, updatedPayload) {
  */
 async function handleRecordSubmit(e) {
   e.preventDefault();
+  const recurringLogId = state.activeRecurringLogId;
 
   const amount = parseFloat(elements.inputAmount.value);
   const category = elements.selectCategory.value;
@@ -1177,8 +1178,22 @@ async function handleRecordSubmit(e) {
     return;
   }
 
+  const attachOfflineRecurringIfNeeded = (draftRecord) => {
+    if (
+      recurringLogId &&
+      draftRecord &&
+      typeof attachRecordToRecurringItem === 'function'
+    ) {
+      attachRecordToRecurringItem(recurringLogId, draftRecord);
+      state.activeRecurringLogId = null;
+      if (typeof renderRecurringItems === 'function') renderRecurringItems();
+      if (typeof renderBudgetTracker === 'function') renderBudgetTracker();
+    }
+  };
+
   if (!navigator.onLine) {
-    saveOfflineRecord(payload);
+    const draftRecord = saveOfflineRecord(payload);
+    attachOfflineRecurringIfNeeded(draftRecord);
     return;
   }
 
@@ -1347,7 +1362,6 @@ async function handleRecordSubmit(e) {
     updateAccountModalData();
 
     // Immediately refresh claims, sinking funds, and recurring views
-    const recurringLogId = state.activeRecurringLogId;
     if (recurringLogId && typeof attachRecordToRecurringItem === 'function') {
       attachRecordToRecurringItem(recurringLogId, optimisticRecord);
       state.activeRecurringLogId = null;
@@ -1373,7 +1387,8 @@ async function handleRecordSubmit(e) {
       err.message?.includes('Failed to fetch') ||
       err.message?.includes('NetworkError')
     ) {
-      saveOfflineRecord(payload);
+      const draftRecord = saveOfflineRecord(payload);
+      attachOfflineRecurringIfNeeded(draftRecord);
       triggerHaptic(15);
     } else {
       showToast(err.message, true);

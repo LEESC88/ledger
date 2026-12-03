@@ -631,6 +631,44 @@ function setupProjectsModuleEventListeners() {
     );
   });
 
+  elements.editClaimTimeframePills
+    ?.querySelectorAll('.timeframe-pill-btn')
+    .forEach((btn) => {
+      btn.addEventListener('click', () => {
+        triggerHaptic(8);
+        const tf = btn.getAttribute('data-timeframe') || 'indefinite';
+        applyProjectTimeframeUI(
+          'claim',
+          tf,
+          elements.editClaimStartInput?.value ||
+            elements.editClaimDateInput?.value ||
+            getLocalDateString(),
+          elements.editClaimDeadlineInput?.value || null,
+        );
+      });
+    });
+  elements.editClaimStartInput?.addEventListener('change', () => {
+    applyProjectTimeframeUI(
+      'claim',
+      state.editClaimTimeframe || 'indefinite',
+      elements.editClaimStartInput.value,
+      elements.editClaimDeadlineInput?.value || null,
+    );
+  });
+  elements.editClaimDateInput?.addEventListener('change', () => {
+    if (elements.editClaimStartInput) {
+      elements.editClaimStartInput.value = elements.editClaimDateInput.value;
+    }
+    if (state.editClaimTimeframe && state.editClaimTimeframe !== 'indefinite') {
+      applyProjectTimeframeUI(
+        'claim',
+        state.editClaimTimeframe,
+        elements.editClaimDateInput.value,
+        elements.editClaimDeadlineInput?.value || null,
+      );
+    }
+  });
+
   elements.closeProjectDetailModalBtn?.addEventListener('click', () =>
     closeProjectDetailModal(false),
   );

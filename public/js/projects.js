@@ -466,26 +466,34 @@ function computeTimeframeDates(
 }
 
 function applyProjectTimeframeUI(prefix, timeframeType, startVal, deadlineVal) {
-  const isNew = prefix === 'new';
-  const pillsEl = isNew
-    ? elements.newProjectTimeframePills
-    : elements.editProjectTimeframePills;
-  const datesRowEl = isNew
-    ? elements.newProjectDatesRow
-    : elements.editProjectDatesRow;
-  const startInput = isNew
-    ? elements.newProjectStartInput
-    : elements.editProjectStartInput;
-  const deadlineInput = isNew
-    ? elements.newProjectDeadlineInput
-    : elements.editProjectDeadlineInput;
+  const configs = {
+    new: {
+      pillsEl: elements.newProjectTimeframePills,
+      datesRowEl: elements.newProjectDatesRow,
+      startInput: elements.newProjectStartInput,
+      deadlineInput: elements.newProjectDeadlineInput,
+      stateKey: 'newProjectTimeframe',
+    },
+    edit: {
+      pillsEl: elements.editProjectTimeframePills,
+      datesRowEl: elements.editProjectDatesRow,
+      startInput: elements.editProjectStartInput,
+      deadlineInput: elements.editProjectDeadlineInput,
+      stateKey: 'editProjectTimeframe',
+    },
+    claim: {
+      pillsEl: elements.editClaimTimeframePills,
+      datesRowEl: elements.editClaimDatesRow,
+      startInput: elements.editClaimStartInput,
+      deadlineInput: elements.editClaimDeadlineInput,
+      stateKey: 'editClaimTimeframe',
+    },
+  };
+  const cfg = configs[prefix] || configs.edit;
+  const { pillsEl, datesRowEl, startInput, deadlineInput, stateKey } = cfg;
 
   const tf = timeframeType || 'indefinite';
-  if (isNew) {
-    state.newProjectTimeframe = tf;
-  } else {
-    state.editProjectTimeframe = tf;
-  }
+  state[stateKey] = tf;
 
   pillsEl?.querySelectorAll('.timeframe-pill-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.getAttribute('data-timeframe') === tf);
@@ -497,7 +505,7 @@ function applyProjectTimeframeUI(prefix, timeframeType, startVal, deadlineVal) {
 
   const isIndefinite = tf === 'indefinite';
   datesRowEl?.classList.toggle('hidden', isIndefinite);
-  if (isNew && elements.newProjectTimeframeHint) {
+  if (prefix === 'new' && elements.newProjectTimeframeHint) {
     elements.newProjectTimeframeHint.classList.toggle('hidden', !isIndefinite);
   }
 }
@@ -758,7 +766,7 @@ function renderSinkingFunds() {
                     onclick="event.stopPropagation(); openProjectSettingsEdit('${fund.id}')"
                     title="${t('project_edit_meta')}"
                     aria-label="${t('project_edit_meta')}"
-                  >✎</button>`
+                  >${SVG_ICONS.edit}</button>`
                 : ''
             }
             <button
@@ -1244,14 +1252,14 @@ function renderProjectDetailModal() {
               onclick="editProjectEntry('${entry.id}')"
               title="${isZh ? '编辑' : 'Edit'}"
               aria-label="${isZh ? '编辑' : 'Edit'}"
-            >✎</button>
+            >${SVG_ICONS.edit}</button>
             <button
               type="button"
               class="btn-project-entry-icon is-delete"
               onclick="deleteProjectEntry('${entry.id}')"
               title="${isZh ? '删除' : 'Delete'}"
               aria-label="${isZh ? '删除' : 'Delete'}"
-            >✕</button>
+            >${SVG_ICONS.close}</button>
           </div>
         `
         : '';

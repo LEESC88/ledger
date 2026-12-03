@@ -7,7 +7,7 @@
  * ============================================================================
  */
 // Current Client Release Version
-const APP_VERSION = '1.6.4';
+const APP_VERSION = '1.6.5';
 
 // Default BaaS Cloud Configuration (Decoded from safe payload, overridable by window.__ENV__)
 const SUPABASE_DEFAULT_CONFIG = {
@@ -492,6 +492,10 @@ const elements = {
 
   // Edit Claim Modal Elements
   editClaimModal: document.getElementById('editClaimModal'),
+  editClaimTimeframePills: document.getElementById('editClaimTimeframePills'),
+  editClaimDatesRow: document.getElementById('editClaimDatesRow'),
+  editClaimStartInput: document.getElementById('editClaimStartInput'),
+  editClaimDeadlineInput: document.getElementById('editClaimDeadlineInput'),
   closeEditClaimModalBtn: document.getElementById('closeEditClaimModalBtn'),
   editClaimTitleInput: document.getElementById('editClaimTitleInput'),
   editClaimTotalInput: document.getElementById('editClaimTotalInput'),

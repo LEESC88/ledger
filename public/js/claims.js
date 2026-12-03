@@ -57,8 +57,26 @@ function normalizeClaimItem(c) {
     friends: normalizedFriends,
     status: c.status || 'active',
     date: c.date || getLocalDateString(),
+    timeframe_type: c.timeframe_type || c.timeframeType || 'indefinite',
+    start_date: c.start_date || c.startDate || c.date || getLocalDateString(),
+    deadline: c.deadline || null,
     created_at: c.created_at || c.createdAt || new Date().toISOString(),
   };
+}
+
+function preserveLocalTimeframe(norm, existingById) {
+  const prev = existingById.get(norm.id);
+  if (
+    prev &&
+    norm.timeframe_type === 'indefinite' &&
+    !norm.deadline &&
+    (prev.deadline ||
+      (prev.timeframe_type && prev.timeframe_type !== 'indefinite'))
+  ) {
+    norm.timeframe_type = prev.timeframe_type;
+    norm.start_date = prev.start_date;
+    norm.deadline = prev.deadline;
+  }
 }
 
 async function fetchClaimsFromBackend() {
@@ -94,6 +112,7 @@ async function fetchClaimsFromBackend() {
           if (c.user_id && String(c.user_id) !== String(userId)) return;
           const norm = normalizeClaimItem(c);
           if (norm && !deleted.has(norm.id)) {
+            preserveLocalTimeframe(norm, existingById);
             mergedMap.set(norm.id, norm);
           }
         });
@@ -126,6 +145,7 @@ async function fetchClaimsFromBackend() {
           if (ownerId && String(ownerId) !== String(userId)) return;
           const norm = normalizeClaimItem(c);
           if (norm && !deleted.has(norm.id)) {
+            preserveLocalTimeframe(norm, existingById);
             mergedMap.set(norm.id, norm);
           }
         });
@@ -195,6 +215,17 @@ function renderClaimCardHtml(claim) {
     ? `<button type="button" class="btn-card-action btn-action-settle" onclick="event.stopPropagation(); settleAllClaim('${claim.id}')">${t('btn_all_settled')}</button>`
     : `<span style="font-size: 0.78rem; font-weight: 700; color: #16a34a; background: rgba(34, 197, 94, 0.1); padding: 4px 10px; border-radius: 9999px;">${isZh ? '全员结清归档' : 'All Settled'}</span>`;
 
+  const hasDeadline = Boolean(
+    claim.deadline && claim.timeframe_type !== 'indefinite',
+  );
+  const tfBadgeHtml =
+    hasDeadline && typeof formatProjectTimeframeBadge === 'function'
+      ? (() => {
+          const tf = formatProjectTimeframeBadge(claim);
+          return `<span class="project-badge-timeframe ${tf.isOverdue ? 'is-overdue' : ''}" style="margin-left: 6px;">${escapeHtml(tf.text)}</span>`;
+        })()
+      : '';
+
   return `
       <div
         class="claim-card is-clickable"
@@ -207,7 +238,7 @@ function renderClaimCardHtml(claim) {
       >
         <div class="claim-card-header">
           <div>
-            <h4 class="claim-title-text">${escapeHtml(claim.title)}</h4>
+            <h4 class="claim-title-text">${escapeHtml(claim.title)}${tfBadgeHtml}</h4>
             <span style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(claim.date || '')} · ${isZh ? '我自己消费' : 'My Share'}: ${sym} ${formatNumber(myShare)}${progressText ? ` · ${progressText}` : ''}</span>
           </div>
           <div style="display: flex; align-items: center; gap: 8px;">
@@ -218,7 +249,7 @@ function renderClaimCardHtml(claim) {
               onclick="event.stopPropagation(); openEditClaimModal('${claim.id}')"
               title="${isZh ? '编辑代垫' : 'Edit Claim'}"
               aria-label="${isZh ? '编辑代垫' : 'Edit Claim'}"
-            >✎</button>
+            >${SVG_ICONS.edit}</button>
             <button type="button" class="btn-del" onclick="event.stopPropagation(); deleteClaim('${claim.id}')" title="Delete">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
             </button>
@@ -244,6 +275,29 @@ function renderClaimCardHtml(claim) {
     `;
 }
 
+function isClaimVisibleInMonth(claim, activeMonth) {
+  if (!claim) return false;
+  if (!activeMonth || activeMonth === 'all') return true;
+  if ((claim.date || '').startsWith(activeMonth)) return true;
+
+  const parts = String(activeMonth).split('-').map(Number);
+  if (parts.length !== 2 || parts.some((n) => Number.isNaN(n))) return true;
+  const monthStart = `${parts[0]}-${String(parts[1]).padStart(2, '0')}-01`;
+  const lastDay = new Date(parts[0], parts[1], 0).getDate();
+  const monthEnd = `${parts[0]}-${String(parts[1]).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+
+  const friends = Array.isArray(claim.friends) ? claim.friends : [];
+  const isSettled =
+    claim.status === 'settled' ||
+    (friends.length > 0 && friends.every((f) => Boolean(f.paid)));
+  const startStr = claim.start_date || claim.date || monthStart;
+
+  if (!isSettled && startStr <= monthEnd) {
+    return true;
+  }
+  return false;
+}
+
 function renderClaims() {
   const container = elements.claimsList;
   if (!container) return;
@@ -251,10 +305,9 @@ function renderClaims() {
   const sym = state.currency || 'RM';
   const allClaims = state.claims || [];
   const activeMonth = state.currentMonth || 'all';
-  const filteredClaims =
-    activeMonth === 'all'
-      ? allClaims
-      : allClaims.filter((c) => (c.date || '').startsWith(activeMonth));
+  const filteredClaims = allClaims.filter((c) =>
+    isClaimVisibleInMonth(c, activeMonth),
+  );
 
   // Compute total pending across unpaid friend shares for the active period
   let totalPending = 0;
@@ -756,6 +809,14 @@ function openEditClaimModal(claimId) {
   if (elements.editClaimMyShareInput) {
     elements.editClaimMyShareInput.value = String(claim.my_share ?? 0);
   }
+  if (typeof applyProjectTimeframeUI === 'function') {
+    applyProjectTimeframeUI(
+      'claim',
+      claim.timeframe_type || 'indefinite',
+      claim.start_date || claim.date || getLocalDateString(),
+      claim.deadline || null,
+    );
+  }
   elements.editClaimOverSumWarn?.classList.add('hidden');
   recalcEditClaimMyShare();
 
@@ -847,6 +908,15 @@ async function saveEditClaim() {
   claim.friends = friends;
   claim.date = date;
   claim.status = friends.every((f) => f.paid) ? 'settled' : 'active';
+  if (typeof computeTimeframeDates === 'function') {
+    const tfType = state.editClaimTimeframe || 'indefinite';
+    const startVal = elements.editClaimStartInput?.value || date;
+    const deadlineVal = elements.editClaimDeadlineInput?.value || null;
+    const computed = computeTimeframeDates(tfType, startVal, deadlineVal);
+    claim.timeframe_type = tfType;
+    claim.start_date = computed.start_date;
+    claim.deadline = computed.deadline;
+  }
 
   saveClaims(state.claims);
   renderClaims();

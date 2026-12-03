@@ -536,8 +536,21 @@
                   id="clearSearchBtn"
                   class="search-clear-btn hidden"
                   title="Clear"
+                  aria-label="Clear"
                 >
-                  ✕
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
                 </button>
               </div>
               <select
@@ -933,7 +946,7 @@
                         <line x1="12" y1="5" x2="12" y2="19"></line>
                         <line x1="5" y1="12" x2="19" y2="12"></line>
                       </svg>
-                      <span data-i18n="budget_top_up_btn">+ Top Up</span>
+                      <span data-i18n="budget_top_up_btn">Top Up</span>
                     </button>
                   </div>
                   <div class="budget-numbers-line">
@@ -2806,9 +2819,26 @@
                   type="button"
                   id="toggleEditProjectMetaBtn"
                   class="btn-edit-project-settings"
-                  data-i18n="project_edit_meta"
                 >
-                  ✎ 编辑专款设置
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="vertical-align: -2px; margin-right: 4px"
+                  >
+                    <path
+                      d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"
+                    ></path>
+                    <path
+                      d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"
+                    ></path>
+                  </svg>
+                  <span data-i18n="project_edit_meta">编辑专款设置</span>
                 </button>
               </div>
             </div>
@@ -3407,6 +3437,97 @@
                   id="editClaimDateInput"
                   class="clean-form-input"
                 />
+              </div>
+            </div>
+
+            <!-- Repayment Timeframe (Reuses Sinking Fund Timeframe Component) -->
+            <div class="create-field-group">
+              <label class="field-label" data-i18n="claim_timeframe_label"
+                >收款期限</label
+              >
+              <div
+                id="editClaimTimeframePills"
+                class="timeframe-preset-pills"
+              >
+                <button
+                  type="button"
+                  class="timeframe-pill-btn active"
+                  data-timeframe="indefinite"
+                  data-i18n="timeframe_indefinite"
+                >
+                  未确定 / 长期
+                </button>
+                <button
+                  type="button"
+                  class="timeframe-pill-btn"
+                  data-timeframe="2w"
+                  data-i18n="timeframe_2w"
+                >
+                  两周内
+                </button>
+                <button
+                  type="button"
+                  class="timeframe-pill-btn"
+                  data-timeframe="this_month"
+                  data-i18n="timeframe_this_month"
+                >
+                  本月内
+                </button>
+                <button
+                  type="button"
+                  class="timeframe-pill-btn"
+                  data-timeframe="1m"
+                  data-i18n="timeframe_1m"
+                >
+                  1 个月内
+                </button>
+                <button
+                  type="button"
+                  class="timeframe-pill-btn"
+                  data-timeframe="3m"
+                  data-i18n="timeframe_3m"
+                >
+                  3 个月内
+                </button>
+                <button
+                  type="button"
+                  class="timeframe-pill-btn"
+                  data-timeframe="custom"
+                  data-i18n="timeframe_custom"
+                >
+                  自定义
+                </button>
+              </div>
+              <div
+                id="editClaimDatesRow"
+                class="project-timeframe-dates-row hidden"
+              >
+                <div class="create-field-group">
+                  <label
+                    for="editClaimStartInput"
+                    class="field-label"
+                    data-i18n="project_start_date_label"
+                    >开始日期</label
+                  >
+                  <input
+                    type="date"
+                    id="editClaimStartInput"
+                    class="clean-form-input"
+                  />
+                </div>
+                <div class="create-field-group">
+                  <label
+                    for="editClaimDeadlineInput"
+                    class="field-label"
+                    data-i18n="project_deadline_date_label"
+                    >截止日期</label
+                  >
+                  <input
+                    type="date"
+                    id="editClaimDeadlineInput"
+                    class="clean-form-input"
+                  />
+                </div>
               </div>
             </div>
 
