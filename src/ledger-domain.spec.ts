@@ -157,4 +157,338 @@ describe('LedgerDomain (Pure Financial Calculations)', () => {
       isOverBudget: true,
     });
   });
+
+  it('validates backup snapshots and rejects invalid schema or missing collections', () => {
+    const validPayload = {
+      schemaVersion: 1,
+      appVersion: '1.7.0',
+      exportedAt: '2026-12-08T08:00:00.000Z',
+      currency: 'RM',
+      data: {
+        records: [{ id: 'r1', amount: 50 }],
+        budgets: { default: 3000, '2026-12': 3500 },
+        budgetTopUps: { '2026-12': [{ id: 't1', amount: 200 }] },
+        projects: [{ id: 'p1', title: 'Trip' }],
+        recurringItems: [{ id: 'rec1', title: 'Rent' }],
+        claims: [{ id: 'c1', title: 'Dinner' }],
+      },
+    };
+
+    const ok = domain.validateBackupSnapshot(validPayload);
+    expect(ok.valid).toBe(true);
+    expect(ok.summary).toEqual({
+      records: 1,
+      budgets: 2,
+      budgetTopUps: 1,
+      projects: 1,
+      recurringItems: 1,
+      claims: 1,
+    });
+    expect(ok.snapshot?.currency).toBe('RM');
+
+    expect(domain.validateBackupSnapshot(null).valid).toBe(false);
+    expect(
+      domain.validateBackupSnapshot({ ...validPayload, schemaVersion: 2 })
+        .valid,
+    ).toBe(false);
+    expect(
+      domain.validateBackupSnapshot({
+        ...validPayload,
+        data: { ...validPayload.data, records: 'bad' },
+      }).valid,
+    ).toBe(false);
+  });
+
+  it('merges backup collections safely without overwriting local entries or duplicating keys', () => {
+    const local = [
+      { id: '1', note: 'local-edited' },
+      { id: '2', note: 'local-only' },
+    ];
+    const incoming = [
+      { id: '1', note: 'backup-old' },
+      { id: '3', note: 'backup-restored' },
+      { id: '', note: 'invalid-empty-key' },
+    ];
+
+    const merged = domain.mergeBackupCollection(local, incoming, (x) => x?.id);
+    expect(merged).toEqual([
+      { id: '1', note: 'local-edited' },
+      { id: '2', note: 'local-only' },
+      { id: '3', note: 'backup-restored' },
+    ]);
+  });
+
+  it('filters backup data cleanly by year and month scope while preserving scope metadata', () => {
+    const sampleData = {
+      records: [
+        { id: 'r1', date: '2025-11-10', amount: 100 },
+        { id: 'r2', date: '2026-11-15', amount: 200 },
+        { id: 'r3', date: '2026-12-02', amount: 300 },
+      ],
+      budgets: { default: 3000, '2025-11': 2500, '2026-11': 3000, '2026-12': 3200 },
+      budgetTopUps: {
+        '2025-11': [{ id: 't0', amount: 50 }],
+        '2026-12': [{ id: 't1', amount: 100 }],
+      },
+      projects: [
+        { id: 'p1', month: '2025-11', entries: [] },
+        { id: 'p2', month: '2026-12', entries: [] },
+      ],
+      recurringItems: [
+        {
+          id: 'rec1',
+          entries: [
+            { id: 'e1', date: '2025-11-01', amount: 500 },
+            { id: 'e2', date: '2026-12-01', amount: 500 },
+          ],
+        },
+      ],
+      claims: [
+        { id: 'c1', date: '2025-11-05' },
+        { id: 'c2', date: '2026-12-03' },
+      ],
+    };
+
+    const byYear = domain.filterBackupDataByScope(sampleData, {
+      type: 'year',
+      value: '2026',
+    });
+    expect(byYear.records.map((r) => r.id)).toEqual(['r2', 'r3']);
+    expect(Object.keys(byYear.budgets)).toEqual(['2026-11', '2026-12']);
+    expect(Object.keys(byYear.budgetTopUps)).toEqual(['2026-12']);
+    expect(byYear.projects.map((p) => p.id)).toEqual(['p2']);
+    expect(byYear.recurringItems[0].entries.map((e) => e.id)).toEqual(['e2']);
+    expect(byYear.claims.map((c) => c.id)).toEqual(['c2']);
+
+    const byMonth = domain.filterBackupDataByScope(sampleData, {
+      type: 'month',
+      value: '2026-12',
+    });
+    expect(byMonth.records.map((r) => r.id)).toEqual(['r3']);
+    expect(Object.keys(byMonth.budgets)).toEqual(['2026-12']);
+
+    const validatedScoped = domain.validateBackupSnapshot({
+      schemaVersion: 1,
+      appVersion: '1.7.0',
+      scope: { type: 'year', value: '2026' },
+      data: byYear,
+    });
+    expect(validatedScoped.valid).toBe(true);
+    expect(validatedScoped.snapshot?.scope).toEqual({
+      type: 'year',
+      value: '2026',
+    });
+  });
+
+  it('parses legacy single image URLs, multi-image JSON arrays, and malformed strings safely', () => {
+    expect(domain.parseImageUrls(null)).toEqual([]);
+    expect(domain.parseImageUrls('')).toEqual([]);
+    expect(domain.parseImageUrls('  ')).toEqual([]);
+    expect(domain.parseImageUrls('https://cdn.example.com/a.webp')).toEqual([
+      'https://cdn.example.com/a.webp',
+    ]);
+    expect(domain.parseImageUrls('data:image/webp;base64,AAA')).toEqual([
+      'data:image/webp;base64,AAA',
+    ]);
+    expect(
+      domain.parseImageUrls(
+        JSON.stringify(['https://cdn.example.com/1.webp', 'https://cdn.example.com/2.webp']),
+      ),
+    ).toEqual([
+      'https://cdn.example.com/1.webp',
+      'https://cdn.example.com/2.webp',
+    ]);
+    expect(domain.parseImageUrls('[invalid-json')).toEqual([]);
+    expect(domain.parseImageUrls([' https://a.webp ', '', null as any])).toEqual([
+      'https://a.webp',
+    ]);
+  });
+
+  it('serializes image URL lists with zero-migration backward compatibility and max-5 cap', () => {
+    expect(domain.serializeImageUrls([])).toBeNull();
+    expect(domain.serializeImageUrls(['', '   '])).toBeNull();
+    expect(domain.serializeImageUrls(['https://cdn.example.com/only.webp'])).toBe(
+      'https://cdn.example.com/only.webp',
+    );
+    expect(
+      domain.serializeImageUrls([
+        'https://cdn.example.com/1.webp',
+        'https://cdn.example.com/2.webp',
+      ]),
+    ).toBe(
+      JSON.stringify([
+        'https://cdn.example.com/1.webp',
+        'https://cdn.example.com/2.webp',
+      ]),
+    );
+    const six = ['u1', 'u2', 'u3', 'u4', 'u5', 'u6'];
+    expect(JSON.parse(domain.serializeImageUrls(six) as string)).toEqual([
+      'u1',
+      'u2',
+      'u3',
+      'u4',
+      'u5',
+    ]);
+  });
+
+  it('computes installment progress and auto-marks settled when fully paid', () => {
+    const partial = domain.computeInstallmentProgress({
+      mode: 'installment',
+      target_total: 1440,
+      total_months: 12,
+      entries: [{ amount: 120 }, { amount: 240 }],
+    });
+    expect(partial).toEqual({
+      target: 1440,
+      paid: 360,
+      remaining: 1080,
+      progressPercent: 25,
+      isSettled: false,
+      totalMonths: 12,
+      paidMonths: 2,
+      remainingMonths: 10,
+    });
+
+    const settled = domain.computeInstallmentProgress({
+      mode: 'installment',
+      target_total: 1000,
+      total_months: 2,
+      entries: [{ amount: 500 }, { amount: 500 }],
+    });
+    expect(settled.remaining).toBe(0);
+    expect(settled.progressPercent).toBe(100);
+    expect(settled.isSettled).toBe(true);
+    expect(settled.remainingMonths).toBe(0);
+
+    const regular = domain.computeInstallmentProgress({
+      mode: 'regular',
+      target_total: 1000,
+      entries: [{ amount: 1200 }],
+    });
+    expect(regular.isSettled).toBe(false);
+  });
+
+  it('excludes sinking fund records from daily budget expense to prevent double deduction', () => {
+    const records = [
+      { date: '2026-12-01', type: 'expense', amount: 100, note: 'Lunch' },
+      {
+        date: '2026-12-02',
+        type: 'expense',
+        amount: 500,
+        project_id: 'proj_1',
+        note: '[专款 · Japan Trip] Flight',
+      },
+      {
+        date: '2026-12-03',
+        type: 'expense',
+        amount: 300,
+        note: '[Fund · Laptop] SSD upgrade',
+      },
+      { date: '2026-12-04', type: 'income', amount: 4000, note: 'Salary' },
+      { date: '2026-11-28', type: 'expense', amount: 90, note: 'Last month' },
+    ];
+    expect(
+      domain.computeDailyExpenseExcludingProjects(records, '2026-12'),
+    ).toBe(100);
+    expect(domain.computeDailyExpenseExcludingProjects(records, 'all')).toBe(
+      190,
+    );
+  });
+
+  it('evaluates safe +/- amount expressions without eval and rejects invalid syntax', () => {
+    expect(domain.evaluateAmountExpression('25.50')).toEqual({
+      valid: true,
+      value: 25.5,
+      isExpression: false,
+    });
+    expect(domain.evaluateAmountExpression('25.5 + 12.8 - 3.3')).toEqual({
+      valid: true,
+      value: 35,
+      isExpression: true,
+    });
+    expect(domain.evaluateAmountExpression('0.1 + 0.2')).toEqual({
+      valid: true,
+      value: 0.3,
+      isExpression: true,
+    });
+    expect(domain.evaluateAmountExpression('10 +').valid).toBe(false);
+    expect(domain.evaluateAmountExpression('10 ++ 2').valid).toBe(false);
+    expect(domain.evaluateAmountExpression('alert(1)').valid).toBe(false);
+    expect(domain.evaluateAmountExpression('').valid).toBe(false);
+  });
+
+  it('strips inline data:image/ base64 entries from single and multi-image payloads before cloud sync', () => {
+    expect(domain.stripInlineDataImages(null)).toBeNull();
+    expect(domain.stripInlineDataImages('data:image/webp;base64,AAA')).toBeNull();
+    expect(
+      domain.stripInlineDataImages('https://cdn.example.com/1.webp'),
+    ).toBe('https://cdn.example.com/1.webp');
+    expect(
+      domain.stripInlineDataImages(
+        JSON.stringify([
+          'https://cdn.example.com/1.webp',
+          'data:image/webp;base64,HUGE',
+          'https://cdn.example.com/2.webp',
+        ]),
+      ),
+    ).toBe(
+      JSON.stringify([
+        'https://cdn.example.com/1.webp',
+        'https://cdn.example.com/2.webp',
+      ]),
+    );
+    expect(
+      domain.stripInlineDataImages(
+        JSON.stringify([
+          'https://cdn.example.com/only-cloud.webp',
+          'data:image/png;base64,BBB',
+        ]),
+      ),
+    ).toBe('https://cdn.example.com/only-cloud.webp');
+  });
+
+  it('partitions image URLs into uploaded cloud URLs and pending base64 data URLs', () => {
+    expect(domain.partitionImageUrls(null)).toEqual({
+      cloudUrls: [],
+      pendingDataUrls: [],
+      hasPending: false,
+    });
+    expect(
+      domain.partitionImageUrls(
+        JSON.stringify([
+          'https://cdn.example.com/1.webp',
+          'data:image/webp;base64,AAA',
+          'https://cdn.example.com/2.webp',
+        ]),
+      ),
+    ).toEqual({
+      cloudUrls: [
+        'https://cdn.example.com/1.webp',
+        'https://cdn.example.com/2.webp',
+      ],
+      pendingDataUrls: ['data:image/webp;base64,AAA'],
+      hasPending: true,
+    });
+  });
+
+  it('formats, parses, and detects project-linked note prefixes consistently', () => {
+    expect(domain.formatProjectNotePrefix('Japan Trip', 'Flight')).toBe(
+      '[专款 · Japan Trip] Flight',
+    );
+    expect(domain.formatProjectNotePrefix('购物用', '')).toBe('[专款 · 购物用]');
+    expect(domain.formatProjectNotePrefix('', 'Lunch')).toBe('Lunch');
+
+    expect(domain.parseProjectNoteTitle('[专款 · 购物用] 模型')).toBe('购物用');
+    expect(domain.parseProjectNoteTitle('[专款:旅游] 机票')).toBe('旅游');
+    expect(domain.parseProjectNoteTitle('[Fund · Laptop] SSD')).toBe('Laptop');
+    expect(domain.parseProjectNoteTitle('普通午餐')).toBeNull();
+
+    expect(domain.isProjectLinkedRecord({ project_id: 'p1', note: '' })).toBe(
+      true,
+    );
+    expect(
+      domain.isProjectLinkedRecord({ note: '[专款 · 购物用] 模型' }),
+    ).toBe(true);
+    expect(domain.isProjectLinkedRecord({ note: '普通午餐' })).toBe(false);
+  });
 });

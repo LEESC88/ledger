@@ -664,7 +664,9 @@ function deleteClaim(claimId) {
     confirmText: isZh ? '确认删除' : 'Delete Claim',
     danger: true,
     onConfirm: async () => {
-      addDeletedId(getDeletedClaimsStorageKey(), claimId);
+      const prevClaimsSnapshot = JSON.stringify(state.claims || []);
+      const deletedKey = getDeletedClaimsStorageKey();
+      addDeletedId(deletedKey, claimId);
       state.claims = (state.claims || []).filter((c) => c.id !== claimId);
       if (
         state.editingClaimId &&
@@ -672,10 +674,34 @@ function deleteClaim(claimId) {
       ) {
         closeEditClaimModal(false);
       }
-      saveClaims(state.claims);
+      saveClaims(state.claims, false);
       renderClaims();
 
-      await LedgerStore.claims.remove(claimId);
+      const commitDelete = async () => {
+        saveClaims(state.claims, true);
+        await LedgerStore.claims.remove(claimId);
+      };
+
+      if (typeof window.scheduleUndoableDelete === 'function') {
+        window.scheduleUndoableDelete({
+          message: isZh ? '已删除待收账单' : 'Claim deleted',
+          undoMessage: isZh ? '已撤销删除，代垫账单已还原' : 'Claim restored',
+          onUndo: () => {
+            if (typeof removeDeletedId === 'function') {
+              removeDeletedId(deletedKey, claimId);
+            }
+            try {
+              const restored = JSON.parse(prevClaimsSnapshot);
+              if (Array.isArray(restored)) saveClaims(restored, false);
+            } catch (e) {}
+            renderClaims();
+          },
+          onCommit: commitDelete,
+        });
+        return;
+      }
+
+      await commitDelete();
       showToast(isZh ? '已删除待收账单' : 'Claim deleted');
     },
   });

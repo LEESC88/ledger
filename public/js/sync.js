@@ -26,10 +26,46 @@ function getOfflineQueue() {
 }
 
 function saveOfflineQueue(queue) {
+  const key = getOfflineQueueStorageKey();
   try {
-    localStorage.setItem(getOfflineQueueStorageKey(), JSON.stringify(queue));
+    localStorage.setItem(key, JSON.stringify(queue));
   } catch (e) {
-    console.error('Failed to save offline queue:', e);
+    console.error('Failed to save offline queue (possible quota exceeded):', e);
+    // QuotaExceededError fallback: strip heavy inline data:image/ blobs to guarantee record text is never lost
+    try {
+      const textOnlyQueue = (Array.isArray(queue) ? queue : []).map((item) => {
+        if (!item?.payload?.image_url) return item;
+        const urls =
+          typeof parseReceiptImageUrls === 'function'
+            ? parseReceiptImageUrls(item.payload.image_url)
+            : [item.payload.image_url];
+        const keptCloudUrls = urls.filter(
+          (u) => !String(u).startsWith('data:image/'),
+        );
+        const serialized =
+          typeof serializeReceiptImageUrls === 'function'
+            ? serializeReceiptImageUrls(keptCloudUrls)
+            : keptCloudUrls[0] || null;
+        return {
+          ...item,
+          payload: {
+            ...item.payload,
+            image_url: serialized,
+          },
+        };
+      });
+      localStorage.setItem(key, JSON.stringify(textOnlyQueue));
+      if (typeof showToast === 'function') {
+        showToast(
+          typeof t === 'function'
+            ? t('storage_quota_warning_toast')
+            : 'Local storage full; saved record text without offline photo cache',
+          true,
+        );
+      }
+    } catch (fallbackErr) {
+      console.error('Offline queue text-only fallback also failed:', fallbackErr);
+    }
   }
   updateSyncStatusUI();
 }
@@ -82,8 +118,149 @@ function removeMetaSync(entityType, id) {
   }
 }
 
+function getPendingPhotoQueueStorageKey() {
+  const userKey = state.user?.id || 'guest';
+  return `ledger_pending_photos_${userKey}`;
+}
+
+function getPendingPhotoQueue() {
+  try {
+    const raw = localStorage.getItem(getPendingPhotoQueueStorageKey());
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function savePendingPhotoQueue(queue) {
+  try {
+    localStorage.setItem(
+      getPendingPhotoQueueStorageKey(),
+      JSON.stringify(Array.isArray(queue) ? queue : []),
+    );
+  } catch (e) {
+    console.warn('Pending photo queue quota warning:', e);
+    if (typeof showToast === 'function') {
+      showToast(
+        typeof t === 'function'
+          ? t('storage_quota_warning_toast')
+          : 'Local storage full; pending photo retry cache skipped',
+        true,
+      );
+    }
+  }
+  updateSyncStatusUI();
+}
+
+function enqueuePendingPhotoUpload(task) {
+  if (!task || !task.entityType || !task.entityId || !task.imageUrls) return;
+  const key = `${task.entityType}:${task.entityId}`;
+  const queue = getPendingPhotoQueue().filter((item) => item.key !== key);
+  queue.push({
+    key,
+    entityType: task.entityType,
+    entityId: String(task.entityId),
+    projectId: task.projectId ? String(task.projectId) : null,
+    imageUrls: task.imageUrls,
+    imageSizeKb: Number(task.imageSizeKb) || 0,
+    recordPayload: task.recordPayload || null,
+    updatedAt: new Date().toISOString(),
+  });
+  savePendingPhotoQueue(queue);
+}
+window.enqueuePendingPhotoUpload = enqueuePendingPhotoUpload;
+
+async function flushPendingPhotoUploads() {
+  if (!navigator.onLine || typeof uploadReceiptToCloud !== 'function') return 0;
+  const queue = getPendingPhotoQueue();
+  if (queue.length === 0) return 0;
+
+  const remaining = [];
+  let completedCount = 0;
+
+  for (const task of queue) {
+    try {
+      const nextSerialized = await uploadReceiptToCloud(task.imageUrls);
+      const part =
+        typeof window.LedgerDomain?.partitionImageUrls === 'function'
+          ? window.LedgerDomain.partitionImageUrls(nextSerialized)
+          : {
+              cloudUrls: [],
+              pendingDataUrls: [],
+              hasPending: String(nextSerialized || '').includes('data:image/'),
+            };
+      const cloudOnly =
+        typeof window.LedgerDomain?.stripInlineDataImages === 'function'
+          ? window.LedgerDomain.stripInlineDataImages(nextSerialized)
+          : nextSerialized;
+
+      if (task.entityType === 'record' && cloudOnly) {
+        const rec = (state.records || []).find(
+          (r) => String(r.id) === String(task.entityId),
+        );
+        const basePayload = rec || task.recordPayload;
+        if (basePayload) {
+          await LedgerStore.records.update(
+            task.entityId,
+            {
+              ...basePayload,
+              image_url: cloudOnly,
+              image_size_kb: task.imageSizeKb || basePayload.image_size_kb || 0,
+            },
+            false,
+          );
+          if (rec) {
+            rec.image_url = nextSerialized;
+            rec.image_size_kb = task.imageSizeKb || rec.image_size_kb || 0;
+          }
+        }
+      } else if (
+        task.entityType === 'project_entry' &&
+        task.projectId &&
+        cloudOnly
+      ) {
+        const fund = (state.projects || []).find(
+          (p) => String(p.id) === String(task.projectId),
+        );
+        if (fund && Array.isArray(fund.entries)) {
+          const entry = fund.entries.find(
+            (e) => String(e.id) === String(task.entityId),
+          );
+          if (entry) {
+            entry.image_url = nextSerialized;
+            if (typeof saveProjects === 'function') saveProjects(state.projects, true);
+            if (typeof syncProjectChangeToCloud === 'function') {
+              await syncProjectChangeToCloud(fund);
+            }
+          }
+        }
+      }
+
+      if (part.hasPending) {
+        remaining.push({ ...task, imageUrls: nextSerialized });
+      } else {
+        completedCount++;
+      }
+    } catch (err) {
+      remaining.push(task);
+    }
+  }
+
+  savePendingPhotoQueue(remaining);
+  if (completedCount > 0 && typeof renderTable === 'function') {
+    renderTable();
+  }
+  return completedCount;
+}
+window.flushPendingPhotoUploads = flushPendingPhotoUploads;
+
 function getTotalPendingSyncCount() {
-  return getOfflineQueue().length + getMetaSyncQueue().length;
+  return (
+    getOfflineQueue().length +
+    getMetaSyncQueue().length +
+    getPendingPhotoQueue().length
+  );
 }
 
 function updateSyncStatusUI() {
@@ -130,7 +307,8 @@ async function syncOfflineDrafts() {
 
   const queue = getOfflineQueue();
   const metaQueue = getMetaSyncQueue();
-  if (queue.length === 0 && metaQueue.length === 0) {
+  const photoQueue = getPendingPhotoQueue();
+  if (queue.length === 0 && metaQueue.length === 0 && photoQueue.length === 0) {
     updateSyncStatusUI();
     return;
   }
@@ -144,17 +322,41 @@ async function syncOfflineDrafts() {
 
   for (const item of queue) {
     try {
+      let pendingAfterUpload = null;
       if (
         item.payload.image_url &&
-        String(item.payload.image_url).startsWith('data:image/') &&
+        (typeof hasPendingDataImage === 'function'
+          ? hasPendingDataImage(item.payload.image_url)
+          : String(item.payload.image_url).includes('data:image/')) &&
         typeof uploadReceiptToCloud === 'function'
       ) {
-        item.payload.image_url = await uploadReceiptToCloud(
-          item.payload.image_url,
-        );
+        const uploadedUrl = await uploadReceiptToCloud(item.payload.image_url);
+        const part =
+          typeof window.LedgerDomain?.partitionImageUrls === 'function'
+            ? window.LedgerDomain.partitionImageUrls(uploadedUrl)
+            : { hasPending: String(uploadedUrl || '').includes('data:image/') };
+        if (part.hasPending) {
+          pendingAfterUpload = uploadedUrl;
+          item.payload.image_url =
+            typeof window.LedgerDomain?.stripInlineDataImages === 'function'
+              ? window.LedgerDomain.stripInlineDataImages(uploadedUrl)
+              : null;
+        } else {
+          item.payload.image_url = uploadedUrl;
+        }
       }
 
-      await LedgerStore.records.create(item.payload);
+      const created = await LedgerStore.records.create(item.payload);
+      const createdId = created?.id || created?.data?.id || null;
+      if (pendingAfterUpload && createdId) {
+        enqueuePendingPhotoUpload({
+          entityType: 'record',
+          entityId: createdId,
+          imageUrls: pendingAfterUpload,
+          imageSizeKb: item.payload.image_size_kb || 0,
+          recordPayload: item.payload,
+        });
+      }
       successCount++;
     } catch (err) {
       remainingQueue.push(item);
@@ -201,10 +403,11 @@ async function syncOfflineDrafts() {
 
   saveOfflineQueue(remainingQueue);
   saveMetaSyncQueue(remainingMetaQueue);
+  const photoSuccessCount = await flushPendingPhotoUploads();
   state.isSyncing = false;
   updateSyncStatusUI();
 
-  const totalSynced = successCount + metaSuccessCount;
+  const totalSynced = successCount + metaSuccessCount + photoSuccessCount;
   if (totalSynced > 0) {
     showToast(
       state.lang === 'zh'

@@ -34,12 +34,13 @@ Install and run **MonetaX** directly on your Android phone without needing to ho
 
 ---
 
-## What's New in v1.6.5 (Recurring Logging Fix, Claims Repayment Timeframe & Icon Consistency)
+## What's New in v1.7.0 (JSON Backup & Restore, Multi-Image Vault, Installment Recurring, Bidirectional Sync & Mobile Polish)
 
-* **Recurring Logging Attachment Fix ([public/js/records.js](public/js/records.js) & [public/js/sync.js](public/js/sync.js))**: Captured `activeRecurringLogId` before `closeCreateModal()` clears it and returned the exact `draftRecord` from `saveOfflineRecord()`, ensuring both online and offline recurring entries attach reliably to their recurring card and totals.
-* **Claims Repayment Timeframe & Cross-Month Visibility ([public/js/claims.js](public/js/claims.js) & [public/js/projects.js](public/js/projects.js))**: Reused `applyProjectTimeframeUI()` / `computeTimeframeDates()` / `formatProjectTimeframeBadge()` for Claims repayment deadlines, preserved local timeframe metadata during cloud sync, and carried unsettled claims across months until settled.
-* **Full Linear SVG Icon Consistency ([public/index.html](public/index.html), [public/i18n.js](public/i18n.js))**: Replaced all remaining Unicode `✎`/`✕` icons across Sinking Funds, Claims, and Search clear buttons with linear SVG, and removed the duplicate `+` from the Top Up budget button.
-* **v1.6.4 & Earlier Foundation**: Standalone `public/js/recurring.js`, dual-segment monthly budget bar, dynamic transaction category filter & amount sort, 5-sheet Excel/CSV export, `LedgerDomain`, `LedgerStore`, `TenantRepository`, and GitHub Secrets APK signing.
+* **Full JSON Backup & Restore ([public/js/backup.js](public/js/backup.js), [public/js/domain.mjs](public/js/domain.mjs) & [public/js/store.js](public/js/store.js))**: Export and restore complete account snapshots (`records`, `projects`, `claims`, `recurring`, `budgets`, `settings`) with scope selection (`All` / `Year` / `Month`), partial-scope overwrite protection, automatic pre-import rollback snapshot (`ledger_pre_import_backup`), cloud overwrite pruning, and base64 image stripping for clean cloud sync.
+* **Multi-Image Receipt Vault & Offline Retry Queue ([public/js/records.js](public/js/records.js), [public/js/projects.js](public/js/projects.js) & [public/js/sync.js](public/js/sync.js))**: Attach up to 5 WebP receipt photos per transaction or sinking-fund entry via a shared thumbnail strip controller, browse with a swipeable gallery Lightbox (`×N` list badge), archive multi-image ZIP bundles, and persist text immediately while retrying failed photo uploads automatically in the background.
+* **Installment Recurring, Quick Log & Bidirectional Sinking Fund Sync ([public/js/recurring.js](public/js/recurring.js), [public/js/projects.js](public/js/projects.js) & [public/js/domain.mjs](public/js/domain.mjs))**: Added dual-mode Recurring (`regular` / `installment` with `target_total`, month-based duration `6/12/24/36/Custom`, progress bar & auto-settle), universal one-tap quick logging, bidirectional Sinking Fund <-> Daily Ledger sync (`record_id` persisted across cloud reloads), budget anti-double-deduction, and inline safe `+`/`-`/`=` amount expression evaluation.
+* **Mobile-First Simplification & Global 4-Second Undo ([public/js/core.js](public/js/core.js), [public/js/records.js](public/js/records.js) & [public/css/base.css](public/css/base.css))**: Collapsible home filter bar with active dot indicator, collapsible "More options" in the create modal, unified delete confirmation + 4-second global Undo snackbar across all 7 delete entry points, Spending Source widget moved to Analytics, and complete 360° Privacy Mode blur coverage.
+* **v1.6.5 & Earlier Foundation**: Claims repayment timeframe & cross-month visibility, linear SVG icon consistency, dual-segment monthly budget bar, dynamic category filter & amount sort, 5-sheet Excel/CSV export, `LedgerDomain`, `LedgerStore`, `TenantRepository`, and GitHub Secrets APK signing.
 
 ---
 
@@ -78,9 +79,9 @@ MonetaX follows a clean **Three-Tier Local-First + Dual-Track Persistence** arch
 1. **Client Runtime & Local-First Engine Layer (终端与 Local-First 引擎层)**
    * **Android Native Shell (`Capacitor 6`)**: Native WebView wrapper with deep-link OAuth callback (`com.leesc88.ledger://oauth`), native `FileProvider` share intent (`XLSX` / `CSV` / `ZIP` / Receipt Images), and `NativeUpdater` in-app APK installer.
    * **Dual-Source OTA Engine (`public/js/updater.js`)**: Parallel polling against GitHub Releases API and `version.json` with unified `forceUpdate` / `minSupportedVersion` policy evaluation, real-time download progress bridge, and package installer invocation.
-   * **Modular Responsive SPA (`4 CSS + 12 Vanilla ES2022 JS/MJS`)**: Zero-virtual-DOM modular architecture (`LedgerDomain` ESM, `LedgerStore` Ports & Adapters, standalone `recurring.js`), 360° Anti-Peeking privacy mode, Chart.js 4 visual analytics, unified 5-sheet Excel (`.xlsx`) & CSV report exporter, and bilingual i18n (`zh-CN`, `en`).
-   * **Local-First Sync Coordinator (`public/js/sync.js`)**: Instant optimistic CRUD with unified offline draft + `metaQueue` auto-replay and dirty-flag sync for Records, Projects, Recurring Items, Split Claims, and offline `data:image/` receipts.
-   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.6.5`) and resilient local vault with offline replay queues.
+   * **Modular Responsive SPA (`4 CSS + 13 Vanilla ES2022 JS/MJS`)**: Zero-virtual-DOM modular architecture (`LedgerDomain` ESM, `LedgerStore` Ports & Adapters, standalone `recurring.js` & `backup.js`), 360° Anti-Peeking privacy mode, Chart.js 4 visual analytics, unified 5-sheet Excel (`.xlsx`) & CSV report exporter, and bilingual i18n (`zh-CN`, `en`).
+   * **Local-First Sync Coordinator (`public/js/sync.js`)**: Instant optimistic CRUD with unified offline draft, `metaQueue` auto-replay, pending photo retry queue, and dirty-flag sync for Records, Projects, Recurring Items, Split Claims, and offline `data:image/` receipts.
+   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.7.0`) and resilient local vault with offline replay queues.
 
 2. **Server Gateway & Cloud Sync Control Layer (服务网关与云同步控制层)**
    * **Release Manifest & Signing**: `version.json` endpoint coupled with CI `[FORCE]` / `[MIN:...]` policy tags and production V1/V2 keystore signatures.
@@ -206,12 +207,12 @@ cd android
 
 ## 🇨🇳 中文文档 (Chinese Documentation)
 
-### v1.6.5 最新版本亮点
-* **周期固定项目管理 (`public/js/recurring.js`)**：新增「周期固定」标签页，支持查看本月已记与本年累计、历史记录明细、锁定分类记一笔（金额与支付账户自由填写）、删除二次确认与防窥模糊，并与总账明细增删改双向同步。
-* **一体化双段月度预算条 (`LedgerDomain` + `analytics.js`)**：在单条预算进度条中以靛蓝（本月周期已记）+ 青绿/预警色（其余日常消费）分段展示，零重复计算。
-* **明细筛选与金额排序 (`public/js/records.js`)**：新增金额循环排序（默认按天分组 / 高-低 / 低-高跨天平铺）与动态分类下拉框（仅展示当前范围内实际存在记录的分类）。
-* **代垫收款期限与跨月可见 (`public/js/claims.js`)**：沿用专款时限引擎支持代垫收款期限设置与倒计时/超期提示；未结清代垫自动顺延至后续月份可见，结清后自动归档。
-* **5 工作表 Excel (`.xlsx`) & CSV 导出**：在收支汇总、日常流水、专款明细、代垫明细基础上新增第 5 个「周期明细」工作表；全站图标统一为线性 SVG。
+### v1.7.0 最新版本亮点
+* **全量 JSON 备份与安全还原 (`public/js/backup.js` + `LedgerDomain` + `LedgerStore`)**：支持按「全部 / 指定年份 / 指定月份」导出与导入完整业务快照（账单、专款、代垫、周期、预算、设置）；提供局部范围覆盖保护、导入前自动生成回滚快照、云端覆盖剪枝与内联 Base64 清洗，兼顾安全与容灾。
+* **多图收据金库与弱网照片补传 (`public/js/records.js` + `projects.js` + `sync.js`)**：单笔账单与专款明细均支持上传最多 5 张 WebP 收据凭证，统一缩略图条控制器、支持左右切换与手势滑动的画廊 Lightbox、多图 ZIP 打包归档；弱网下文字先落库不阻塞，失败照片自动入队并在联网后后台补传。
+* **分期周期模式、一键快捷记账与专款双向同步 (`public/js/recurring.js` + `projects.js` + `domain.mjs`)**：周期固定新增「分期付款」模式（总目标金额、按月时长 `6/12/24/36/自定义`、进度条与结清自动归档），全类型支持一键快捷记账；专款与日常总账实现 `record_id` 级双向同步增删，预算防重复扣减，并在金额输入框内置安全白名单 `+`/`-`/`=` 算式计算条。
+* **移动端减负与全局 4 秒撤销 (`public/js/core.js` + `records.js` + `base.css`)**：首页筛选栏默认折叠为漏斗图标（激活带状态点），记账弹窗次要选项折叠收纳，「本月消费来源」迁移至分析页；全站 7 处删除入口统一接入二次确认与 4 秒全局 Undo 撤销条，补齐 360° 防窥隐私模式模糊覆盖。
+* **v1.6.5 及前期基石**：代垫收款期限与跨月可见、线性 SVG 图标统一、一体化双段月度预算条、5 工作表 Excel/CSV 导出、`LedgerDomain` / `LedgerStore` / `TenantRepository` 架构与 GitHub Secrets APK 自动签名。
 
 ### 📖 目录
 1. [项目愿景与设计哲学](#-1-项目愿景与设计哲学)
@@ -261,9 +262,9 @@ MonetaX 整体遵循 **“三层拓扑 · 本地优先 · 存储双轨 · 零延
 #### 架构三层核心划分：
 1. **客户端运行层 (`Client Runtime · PWA & Capacitor Android`)**：
    * **Android 原生容器 (`Capacitor 6`)**：托管原生 WebView，封装 `com.leesc88.ledger://oauth` 深度链接唤醒、原生 `FileProvider` 分享 Intent（支持 XLSX / CSV / ZIP / 收据原图）及 `NativeUpdater` 原生安装器桥接（仅允许 HTTPS 与受信任白名单域名）。
-   * **模块化响应式 SPA (`4 CSS + 12 Vanilla ES2022 JS/MJS`)**：零虚拟 DOM 轻量架构，拆分为账单、专款、周期固定 (`recurring.js`)、代垫、分析与设置等模块；支持 360° 防窥私密模式、Chart.js 4 图表、统一 5 工作表 Excel (`.xlsx`) & CSV 导出与中英双语字典。
-   * **纯金融计算域 (`LedgerDomain · public/js/domain.mjs`)**：零 DOM 原生 ES Module，集中承载双段月度预算池、月度汇总、连续打卡、AA 分账与专款进度计算，配套 Vitest 单元测试。
-   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.6.5`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.6.5`）、`localStorage` 首帧秒开、离线重放队列与脏标记回推，弱网断网不丢改。
+   * **模块化响应式 SPA (`4 CSS + 13 Vanilla ES2022 JS/MJS`)**：零虚拟 DOM 轻量架构，拆分为账单、专款、周期固定 (`recurring.js`)、JSON 备份还原 (`backup.js`)、代垫、分析与设置等模块；支持 360° 防窥私密模式、Chart.js 4 图表、统一 5 工作表 Excel (`.xlsx`) & CSV 导出与中英双语字典。
+   * **纯金融计算域 (`LedgerDomain · public/js/domain.mjs`)**：零 DOM 原生 ES Module，集中承载双段月度预算池、月度汇总、连续打卡、AA 分账、专款进度、分期计算、安全算式解析、多图协议与备份校验，配套 Vitest 单元测试。
+   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.7.0`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.7.0`）、`localStorage` 首帧秒开、离线重放队列、弱网照片补传队列与脏标记回推，弱网断网不丢改。
 
 2. **Supabase 云端主通道 (`Supabase Cloud Primary Tier`)**：
    * **身份与元数据 (`Google OAuth PKCE + user_metadata`)**：会话自动恢复，云端同步周期项目、代垫期限、预算追加与个人偏好设置。

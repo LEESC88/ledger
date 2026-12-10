@@ -425,6 +425,8 @@
 
 .settings-inline-btns {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
 }
 
@@ -438,6 +440,183 @@
   font-weight: 600;
   color: var(--text-primary);
   cursor: pointer;
+}
+
+.btn-settings-icon-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn-settings-outline:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.json-import-modal-card {
+  max-width: 460px;
+}
+
+.json-import-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.json-import-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.json-summary-cell {
+  background: var(--bg-input);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.json-summary-label {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.json-summary-val {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.json-import-mode-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.json-mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.json-mode-option input[type='radio'] {
+  margin-top: 3px;
+  accent-color: var(--brand-cyan);
+}
+
+.json-mode-option-danger input[type='radio'] {
+  accent-color: #ef4444;
+}
+
+.json-mode-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.json-mode-copy strong {
+  font-size: 0.82rem;
+  color: var(--text-primary);
+}
+
+.json-mode-copy span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.json-overwrite-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  font-size: 0.74rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.json-overwrite-confirm input[type='checkbox'] {
+  margin-top: 2px;
+  accent-color: #ef4444;
+}
+
+.json-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.json-import-actions .btn-submit {
+  width: auto;
+  padding: 8px 18px;
+}
+
+.json-mode-copy-full {
+  flex: 1;
+}
+
+.json-scope-inline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.json-scope-select {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-xs);
+  padding: 3px 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.json-scope-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--brand-cyan);
+  background: rgba(6, 182, 212, 0.12);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.json-export-preview-bar {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px dashed var(--border-card);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.json-mode-option.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.json-partial-scope-hint {
+  font-size: 0.72rem;
+  color: var(--brand-cyan);
+  background: rgba(6, 182, 212, 0.08);
+  border: 1px solid rgba(6, 182, 212, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  line-height: 1.4;
 }
 
 .settings-update-card {

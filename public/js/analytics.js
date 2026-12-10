@@ -103,10 +103,17 @@ async function persistBudget(amount, month) {
 function renderBudgetTracker() {
   if (!elements.budgetTrackerBanner) return;
 
-  const totalExpense = Number(state.summary?.totalExpense || 0);
   const baseBudget = Number(state.monthlyBudget || 3000);
   const targetMonth =
     state.currentMonth === 'all' ? getCurrentMonthKey() : state.currentMonth;
+  const budgetScopedExpense =
+    typeof LedgerDomain?.computeDailyExpenseExcludingProjects === 'function'
+      ? LedgerDomain.computeDailyExpenseExcludingProjects(
+          state.records || [],
+          state.currentMonth === 'all' ? 'all' : targetMonth,
+        )
+      : Number(state.summary?.totalExpense || 0);
+  const totalExpense = budgetScopedExpense;
   const topUps = getBudgetTopUpTotal(targetMonth);
   const lockedFunds = getLockedSinkingFundAmount(targetMonth);
   const recurringTotal =
@@ -2078,17 +2085,66 @@ function deleteBudgetTopup(topupId) {
 
   const idx = topups[month].findIndex((t) => t.id === topupId);
   if (idx === -1) return;
+  const target = topups[month][idx];
 
-  const [removed] = topups[month].splice(idx, 1);
-  saveBudgetTopUps(topups);
-  triggerHaptic(15);
-  showToast(
-    state.lang === 'zh'
-      ? `已删除追加预算 ${state.currency} ${formatNumber(removed.amount)}`
-      : `Removed budget top-up of ${state.currency} ${formatNumber(removed.amount)}`,
-  );
-  renderBudgetTopupHistory();
-  renderBudgetTracker();
+  const executeRemove = () => {
+    const curList = state.budgetTopUps?.[month];
+    if (!Array.isArray(curList)) return;
+    const liveIdx = curList.findIndex((t) => t.id === topupId);
+    if (liveIdx === -1) return;
+    const prevTopUpsSnapshot = JSON.stringify(state.budgetTopUps || {});
+    const [removed] = curList.splice(liveIdx, 1);
+    saveBudgetTopUps(state.budgetTopUps, false);
+    triggerHaptic(15);
+    renderBudgetTopupHistory();
+    renderBudgetTracker();
+
+    const msg =
+      state.lang === 'zh'
+        ? `已删除追加预算 ${state.currency} ${formatNumber(removed.amount)}`
+        : `Removed budget top-up of ${state.currency} ${formatNumber(removed.amount)}`;
+
+    if (typeof window.scheduleUndoableDelete === 'function') {
+      window.scheduleUndoableDelete({
+        message: msg,
+        undoMessage:
+          state.lang === 'zh' ? '已撤销删除，追加预算已还原' : 'Budget top-up restored',
+        onUndo: () => {
+          try {
+            const restored = JSON.parse(prevTopUpsSnapshot);
+            saveBudgetTopUps(restored, false);
+          } catch (e) {}
+          renderBudgetTopupHistory();
+          renderBudgetTracker();
+        },
+        onCommit: () => {
+          saveBudgetTopUps(state.budgetTopUps, true);
+        },
+      });
+      return;
+    }
+
+    saveBudgetTopUps(state.budgetTopUps, true);
+    showToast(msg);
+  };
+
+  if (typeof showConfirmModal === 'function') {
+    const isZh = state.lang === 'zh';
+    const sym = state.currency || 'RM';
+    showConfirmModal({
+      title: isZh ? '确认删除追加预算？' : 'Delete Budget Top-Up?',
+      subtitle: `${sym} ${formatNumber(target.amount)}${target.reason ? ' · ' + target.reason : ''}`,
+      desc: isZh
+        ? '确定删除这条追加预算记录吗？当月可用预算上限将同步回落。'
+        : 'Are you sure you want to remove this budget top-up?',
+      confirmText: isZh ? '确认删除' : 'Delete',
+      danger: true,
+      onConfirm: executeRemove,
+    });
+    return;
+  }
+
+  executeRemove();
 }
 
 function openTopupBudgetModal() {

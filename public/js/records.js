@@ -43,6 +43,9 @@ function openCreateModal() {
   if (typeof clearPendingReceipt === 'function') {
     clearPendingReceipt();
   }
+  if (typeof setEntryMoreOptionsExpanded === 'function') {
+    setEntryMoreOptionsExpanded(false);
+  }
 
   renderCategoryGrid(state.currentType);
   renderAccountPicker();
@@ -134,23 +137,32 @@ function openEditRecordModal(id) {
   if (typeof clearPendingReceipt === 'function') {
     clearPendingReceipt();
   }
+  if (typeof setEntryMoreOptionsExpanded === 'function') {
+    setEntryMoreOptionsExpanded(false);
+  }
   if (
     record.image_url &&
     record.image_url !== 'archived' &&
     !record.image_archived
   ) {
-    state.pendingReceiptDataUrl = record.image_url;
-    state.pendingReceiptSizeKb = record.image_size_kb || 0;
-    if (elements.receiptPreviewImg) {
-      elements.receiptPreviewImg.src = record.image_url;
+    const existingUrls = parseReceiptImageUrls(record.image_url);
+    if (existingUrls.length > 0) {
+      const perKb =
+        existingUrls.length > 0 && record.image_size_kb
+          ? Math.round(record.image_size_kb / existingUrls.length)
+          : 0;
+      state.pendingReceiptItems = existingUrls.map((url) => ({
+        url,
+        sizeKb: perKb,
+      }));
+      syncPendingReceiptFromItems();
+      renderPendingReceiptStrip();
+      if (typeof setEntryMoreOptionsExpanded === 'function') {
+        setEntryMoreOptionsExpanded(true);
+      }
     }
-    if (elements.receiptPreviewMeta) {
-      elements.receiptPreviewMeta.textContent = record.image_size_kb
-        ? `WebP · ${record.image_size_kb} KB`
-        : 'WebP';
-    }
-    elements.receiptPreviewDrawer?.classList.remove('hidden');
-    elements.triggerReceiptUploadBtn?.classList.add('active');
+  } else if (typeof setEntryMoreOptionsExpanded === 'function') {
+    setEntryMoreOptionsExpanded(false);
   }
 
   // 8. Open Sheet
@@ -176,6 +188,9 @@ function closeCreateModal(fromPopState = false) {
 
   if (typeof clearPendingReceipt === 'function') {
     clearPendingReceipt();
+  }
+  if (typeof setEntryMoreOptionsExpanded === 'function') {
+    setEntryMoreOptionsExpanded(false);
   }
   if (elements.createSheetDialog) {
     elements.createSheetDialog.style.transform = '';
@@ -495,7 +510,12 @@ function renderRecordRowHtml(record, sym, showFlatDate = false) {
   if (record.image_archived || record.image_url === 'archived') {
     receiptBadgeHtml = `<span class="badge-receipt-archived" onclick="event.stopPropagation(); openReceiptLightboxByRecordId('${record.id}')" title="${escapeHtml(t('receipt_archived_toast'))}">${SVG_ICONS.archive}<span>${escapeHtml(t('receipt_archived_tag'))}</span></span>`;
   } else if (record.image_url) {
-    receiptBadgeHtml = `<span class="badge-receipt-photo" onclick="event.stopPropagation(); openReceiptLightboxByRecordId('${record.id}')" title="${escapeHtml(t('view_receipt'))}">${SVG_ICONS.receipt}</span>`;
+    const imgCount = parseReceiptImageUrls(record.image_url).length;
+    const countHtml =
+      imgCount > 1
+        ? `<span class="receipt-count-badge">×${imgCount}</span>`
+        : '';
+    receiptBadgeHtml = `<span class="badge-receipt-photo" onclick="event.stopPropagation(); openReceiptLightboxByRecordId('${record.id}')" title="${escapeHtml(t('view_receipt'))}">${SVG_ICONS.receipt}${countHtml}</span>`;
   }
 
   const editTooltip =
@@ -909,7 +929,7 @@ async function executeRecordUpdate(editingId, updatedPayload) {
   };
 
   const tagRegex = new RegExp(
-    '^(\\[(?:🎯|👥|专款:|AA分摊:|代垫:)[^\\]]+\\])\\s*',
+    '^(\\[(?:🎯|👥|专款:|专款\\s*·\\s*|Fund\\s*·\\s*|AA分摊:|代垫:)[^\\]]+\\])\\s*',
   );
   const tagMatch = previousNote.match(tagRegex);
   if (tagMatch) {
@@ -924,7 +944,7 @@ async function executeRecordUpdate(editingId, updatedPayload) {
   }
   if (
     updatedPayload.image_url &&
-    String(updatedPayload.image_url).startsWith('data:image/') &&
+    hasPendingDataImage(updatedPayload.image_url) &&
     typeof uploadReceiptToCloud === 'function'
   ) {
     updatedPayload.image_url = await uploadReceiptToCloud(
@@ -937,7 +957,12 @@ async function executeRecordUpdate(editingId, updatedPayload) {
     previousImageUrl !== updatedPayload.image_url &&
     typeof deleteReceiptFromCloud === 'function'
   ) {
-    deleteReceiptFromCloud(previousImageUrl).catch(() => {});
+    const prevUrls = parseReceiptImageUrls(previousImageUrl);
+    const nextUrlSet = new Set(parseReceiptImageUrls(updatedPayload.image_url));
+    const removedUrls = prevUrls.filter((u) => !nextUrlSet.has(u));
+    if (removedUrls.length > 0) {
+      deleteReceiptFromCloud(removedUrls).catch(() => {});
+    }
   }
 
   record.type = updatedPayload.type;
@@ -956,6 +981,10 @@ async function executeRecordUpdate(editingId, updatedPayload) {
   record.image_size_kb = updatedPayload.image_size_kb || 0;
   record.image_archived = nextImageArchived;
   updatedPayload.image_archived = nextImageArchived;
+
+  if (typeof window.syncLedgerRecordToProject === 'function') {
+    window.syncLedgerRecordToProject(record, 'update');
+  }
 
   try {
     const receiptMapKey = getLocalReceiptMapKey();
@@ -1034,11 +1063,101 @@ async function executeRecordUpdate(editingId, updatedPayload) {
 /**
  * Handle Form Submission (Post Transaction or Save Edit)
  */
+let isSubmittingRecord = false;
+
+function parseAmountInputValue(rawVal) {
+  if (typeof window.LedgerDomain?.evaluateAmountExpression === 'function') {
+    const res = window.LedgerDomain.evaluateAmountExpression(rawVal);
+    return res && res.valid ? res.value : NaN;
+  }
+  return parseFloat(rawVal);
+}
+window.parseAmountInputValue = parseAmountInputValue;
+
+function updateAmountCalcPreview(inputEl, previewEl) {
+  if (!inputEl || !previewEl) return;
+  const raw = String(inputEl.value || '').trim();
+  if (!raw || typeof window.LedgerDomain?.evaluateAmountExpression !== 'function') {
+    previewEl.classList.add('hidden');
+    previewEl.classList.remove('is-invalid');
+    previewEl.textContent = '';
+    return;
+  }
+  const res = window.LedgerDomain.evaluateAmountExpression(raw);
+  if (!res.isExpression) {
+    previewEl.classList.add('hidden');
+    previewEl.classList.remove('is-invalid');
+    previewEl.textContent = '';
+    return;
+  }
+  previewEl.classList.remove('hidden');
+  if (res.valid) {
+    previewEl.classList.remove('is-invalid');
+    const sym = state.currency || 'RM';
+    previewEl.textContent = `= ${sym} ${formatNumber(res.value)}`;
+  } else {
+    previewEl.classList.add('is-invalid');
+    previewEl.textContent = state.lang === 'zh' ? '算式未完成' : 'Incomplete';
+  }
+}
+
+function initAmountCalcBars() {
+  document.querySelectorAll('.amount-calc-bar').forEach((bar) => {
+    const targetId = bar.dataset.calcTarget;
+    const inputEl = targetId ? document.getElementById(targetId) : null;
+    const previewEl = bar.querySelector('.amount-calc-preview');
+    if (!inputEl) return;
+
+    inputEl.addEventListener('input', () => {
+      updateAmountCalcPreview(inputEl, previewEl);
+    });
+
+    bar.querySelectorAll('.amount-calc-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (typeof triggerHaptic === 'function') triggerHaptic(8);
+        const op = btn.dataset.calcOp;
+        const cur = String(inputEl.value || '').trim();
+        if (op === '=') {
+          if (typeof window.LedgerDomain?.evaluateAmountExpression === 'function') {
+            const res = window.LedgerDomain.evaluateAmountExpression(cur);
+            if (res.valid) {
+              inputEl.value = res.value.toFixed(2);
+              inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+              updateAmountCalcPreview(inputEl, previewEl);
+            } else if (cur) {
+              showToast(
+                state.lang === 'zh' ? '请输入完整有效的加减算式' : 'Invalid expression',
+                true,
+              );
+            }
+          }
+          inputEl.focus();
+          return;
+        }
+
+        if (!cur) {
+          inputEl.focus();
+          return;
+        }
+        if (/[+-]$/.test(cur)) {
+          inputEl.value = `${cur.slice(0, -1).trim()} ${op} `;
+        } else {
+          inputEl.value = `${cur} ${op} `;
+        }
+        updateAmountCalcPreview(inputEl, previewEl);
+        inputEl.focus();
+      });
+    });
+  });
+}
+window.initAmountCalcBars = initAmountCalcBars;
+
 async function handleRecordSubmit(e) {
   e.preventDefault();
+  if (isSubmittingRecord) return;
   const recurringLogId = state.activeRecurringLogId;
 
-  const amount = parseFloat(elements.inputAmount.value);
+  const amount = parseAmountInputValue(elements.inputAmount.value);
   const category = elements.selectCategory.value;
   const date = elements.inputDate.value;
   const note = elements.inputNote.value.trim() || undefined;
@@ -1077,6 +1196,7 @@ async function handleRecordSubmit(e) {
 
   // Branch: Handle Edit Transaction
   if (state.editingRecordId) {
+    isSubmittingRecord = true;
     try {
       elements.submitBtn.disabled = true;
       elements.submitBtn.style.opacity = '0.7';
@@ -1088,6 +1208,7 @@ async function handleRecordSubmit(e) {
     } catch (err) {
       showToast(err.message || 'Update failed', true);
     } finally {
+      isSubmittingRecord = false;
       elements.submitBtn.disabled = false;
       elements.submitBtn.style.opacity = '1';
     }
@@ -1112,15 +1233,15 @@ async function handleRecordSubmit(e) {
       return;
     }
 
+    isSubmittingRecord = true;
     try {
       elements.submitBtn.disabled = true;
       elements.submitBtn.style.opacity = '0.7';
-
       let nextImageUrl = payload.image_url || null;
       const nextImageSizeKb = payload.image_size_kb || 0;
       if (
         nextImageUrl &&
-        String(nextImageUrl).startsWith('data:image/') &&
+        hasPendingDataImage(nextImageUrl) &&
         typeof uploadReceiptToCloud === 'function'
       ) {
         nextImageUrl = await uploadReceiptToCloud(nextImageUrl);
@@ -1142,9 +1263,10 @@ async function handleRecordSubmit(e) {
         });
       }
 
-      entries.unshift({
+      const newFundEntry = {
         id:
           'pentry_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        record_id: '',
         title: (payload.note || '').trim(),
         category: payload.category || 'Other Expense',
         account_name: payload.account_name || 'Cash',
@@ -1153,7 +1275,8 @@ async function handleRecordSubmit(e) {
         image_url: nextImageUrl,
         image_size_kb: nextImageSizeKb,
         created_at: new Date().toISOString(),
-      });
+      };
+      entries.unshift(newFundEntry);
 
       targetFund.entries = entries;
       targetFund.spent_amount = getProjectSpentAmount(targetFund);
@@ -1168,10 +1291,14 @@ async function handleRecordSubmit(e) {
           ? `已记入专款【${targetFund.title}】`
           : `Added to "${targetFund.title}"`,
       );
+      if (typeof window.syncProjectEntryToLedger === 'function') {
+        await window.syncProjectEntryToLedger(targetFund, newFundEntry, 'create');
+      }
       await syncProjectChangeToCloud(targetFund);
     } catch (err) {
       showToast(err.message || 'Save failed', true);
     } finally {
+      isSubmittingRecord = false;
       elements.submitBtn.disabled = false;
       elements.submitBtn.style.opacity = '1';
     }
@@ -1197,6 +1324,7 @@ async function handleRecordSubmit(e) {
     return;
   }
 
+  isSubmittingRecord = true;
   try {
     elements.submitBtn.disabled = true;
     elements.submitBtn.style.opacity = '0.7';
@@ -1305,21 +1433,98 @@ async function handleRecordSubmit(e) {
     payload.amount = finalAmount;
     payload.note = finalNote;
 
-    if (
-      payload.image_url &&
-      String(payload.image_url).startsWith('data:image/') &&
-      typeof uploadReceiptToCloud === 'function'
-    ) {
-      payload.image_url = await uploadReceiptToCloud(payload.image_url);
-    }
+    const originalImageUrl = payload.image_url || null;
+    const hasLocalPhotos =
+      Boolean(originalImageUrl) &&
+      typeof hasPendingDataImage === 'function' &&
+      hasPendingDataImage(originalImageUrl);
 
-    await LedgerStore.records.create(payload);
+    // Text-first persistence: strip inline base64 so the transaction lands immediately without blocking on photo uploads
+    const cloudSafePayload = {
+      ...payload,
+      image_url:
+        hasLocalPhotos &&
+        typeof window.LedgerDomain?.stripInlineDataImages === 'function'
+          ? window.LedgerDomain.stripInlineDataImages(originalImageUrl)
+          : payload.image_url || null,
+    };
+
+    const createdRow = await LedgerStore.records.create(cloudSafePayload);
+    const createdRealId =
+      createdRow && typeof createdRow === 'object'
+        ? createdRow.id || createdRow.data?.id || null
+        : null;
 
     showToast(
       state.lang === 'zh'
         ? `已记账 ${state.currency} ${formatNumber(amount)}`
         : `Recorded ${state.currency} ${formatNumber(amount)}`,
     );
+
+    // Upload photos asynchronously in background; any failed photo enters offline retry queue
+    if (hasLocalPhotos && typeof uploadReceiptToCloud === 'function') {
+      const photoPayloadSnapshot = { ...cloudSafePayload };
+      uploadReceiptToCloud(originalImageUrl)
+        .then(async (uploadedSerialized) => {
+          const part =
+            typeof window.LedgerDomain?.partitionImageUrls === 'function'
+              ? window.LedgerDomain.partitionImageUrls(uploadedSerialized)
+              : {
+                  hasPending: String(uploadedSerialized || '').includes(
+                    'data:image/',
+                  ),
+                };
+          const cloudOnly =
+            typeof window.LedgerDomain?.stripInlineDataImages === 'function'
+              ? window.LedgerDomain.stripInlineDataImages(uploadedSerialized)
+              : uploadedSerialized;
+
+          const targetId =
+            createdRealId ||
+            (state.records || []).find(
+              (r) =>
+                !String(r.id).startsWith('temp-') &&
+                String(r.date || '').slice(0, 10) ===
+                  String(photoPayloadSnapshot.date || '').slice(0, 10) &&
+                Math.abs(Number(r.amount) - Number(photoPayloadSnapshot.amount)) <
+                  0.001 &&
+                String(r.note || '') === String(photoPayloadSnapshot.note || ''),
+            )?.id ||
+            null;
+
+          if (targetId && cloudOnly) {
+            await LedgerStore.records
+              .update(
+                targetId,
+                {
+                  ...photoPayloadSnapshot,
+                  image_url: cloudOnly,
+                },
+                false,
+              )
+              .catch(() => {});
+            const liveRec = (state.records || []).find(
+              (r) => String(r.id) === String(targetId),
+            );
+            if (liveRec) {
+              liveRec.image_url = uploadedSerialized;
+              renderTable();
+            }
+          }
+
+          if (part.hasPending && targetId && typeof enqueuePendingPhotoUpload === 'function') {
+            enqueuePendingPhotoUpload({
+              entityType: 'record',
+              entityId: targetId,
+              imageUrls: uploadedSerialized,
+              imageSizeKb: photoPayloadSnapshot.image_size_kb || 0,
+              recordPayload: photoPayloadSnapshot,
+            });
+            showToast(t('receipt_partial_offline_toast'));
+          }
+        })
+        .catch(() => {});
+    }
     triggerHaptic(15);
     elements.inputAmount.value = '';
     elements.inputNote.value = '';
@@ -1394,13 +1599,56 @@ async function handleRecordSubmit(e) {
       showToast(err.message, true);
     }
   } finally {
+    isSubmittingRecord = false;
     elements.submitBtn.disabled = false;
     elements.submitBtn.style.opacity = '1';
   }
 }
 
 /**
- * Delete Record Action
+ * Toggle Collapsible Home Search & Filter Bar + Active Filter Dot
+ */
+function toggleLedgerFilterBar(forceOpen = null) {
+  const bar = document.getElementById('ledgerSearchBar');
+  const btn = document.getElementById('toggleLedgerFilterBtn');
+  if (!bar) return;
+  const shouldOpen =
+    forceOpen !== null ? Boolean(forceOpen) : bar.classList.contains('is-collapsed');
+  bar.classList.toggle('is-collapsed', !shouldOpen);
+  if (btn) {
+    btn.classList.toggle('is-open', shouldOpen);
+    btn.setAttribute('aria-expanded', String(shouldOpen));
+  }
+  if (shouldOpen) {
+    setTimeout(() => elements.searchInput?.focus(), 60);
+  }
+}
+window.toggleLedgerFilterBar = toggleLedgerFilterBar;
+
+function updateLedgerFilterActiveDot() {
+  const dot = document.getElementById('ledgerFilterActiveDot');
+  if (!dot) return;
+  const hasSearch = Boolean((elements.searchInput?.value || '').trim());
+  const hasAcc =
+    elements.accountFilterSelect && elements.accountFilterSelect.value !== 'all';
+  const hasCat =
+    elements.categoryFilterSelect && elements.categoryFilterSelect.value !== 'all';
+  dot.classList.toggle('hidden', !(hasSearch || hasAcc || hasCat));
+}
+window.updateLedgerFilterActiveDot = updateLedgerFilterActiveDot;
+
+function setEntryMoreOptionsExpanded(expanded) {
+  const body = document.getElementById('entryMoreOptionsBody');
+  const btn = document.getElementById('toggleEntryMoreOptionsBtn');
+  if (!body) return;
+  const isOpen = Boolean(expanded);
+  body.classList.toggle('hidden', !isOpen);
+  if (btn) btn.setAttribute('aria-expanded', String(isOpen));
+}
+window.setEntryMoreOptionsExpanded = setEntryMoreOptionsExpanded;
+
+/**
+ * Delete Record Action (Confirm Modal + 4-Second Instant Undo Safety Net)
  */
 window.handleDelete = function (id) {
   const isDraft = String(id).startsWith('draft-');
@@ -1429,6 +1677,9 @@ window.handleDelete = function (id) {
         state.records = state.records.filter(
           (r) => String(r.id) !== String(id),
         );
+        if (recordToDelete && typeof window.syncLedgerRecordToProject === 'function') {
+          window.syncLedgerRecordToProject(recordToDelete, 'delete');
+        }
         renderTable();
         calculateLocalSummaryMetrics();
         updateAccountModalData();
@@ -1438,16 +1689,18 @@ window.handleDelete = function (id) {
         return;
       }
 
-      // Optimistically remove from local state & re-render immediately for zero-latency one-tap feel
+      // Snapshot local state for 4-second instant Undo safety net (coordinated via core.js scheduleUndoableDelete)
+      const previousRecords = [...state.records];
+      const previousProjectsSnapshot = JSON.stringify(state.projects || []);
+      const previousRecurringSnapshot = JSON.stringify(state.recurringItems || []);
+      const userKey = state.user?.id || 'guest';
+      const cacheKey = `ledger_cached_records_${userKey}`;
+      const receiptMapKey = getLocalReceiptMapKey();
+      const previousReceiptMapRaw = localStorage.getItem(receiptMapKey);
+
       if (recordToDelete?.image_url) {
-        if (typeof deleteReceiptFromCloud === 'function') {
-          deleteReceiptFromCloud(recordToDelete.image_url).catch(() => {});
-        }
         try {
-          const receiptMapKey = getLocalReceiptMapKey();
-          const localReceipts = JSON.parse(
-            localStorage.getItem(receiptMapKey) || '{}',
-          );
+          const localReceipts = JSON.parse(previousReceiptMapRaw || '{}');
           const normDate =
             normalizeRecordDateYMD(recordToDelete.date) ||
             recordToDelete.date ||
@@ -1458,10 +1711,17 @@ window.handleDelete = function (id) {
           localStorage.setItem(receiptMapKey, JSON.stringify(localReceipts));
         } catch (e) {}
       }
-      const previousRecords = [...state.records];
+
       state.records = state.records.filter((r) => String(r.id) !== String(id));
-      const userKey = state.user?.id || 'guest';
-      const cacheKey = `ledger_cached_records_${userKey}`;
+      let affectedFundId = null;
+      if (recordToDelete && typeof window.syncLedgerRecordToProject === 'function') {
+        const affectedFund = window.syncLedgerRecordToProject(
+          recordToDelete,
+          'delete',
+          { skipCloudSync: true },
+        );
+        affectedFundId = affectedFund?.id || null;
+      }
       try {
         const serverOnly = state.records.filter((r) => !r.isDraft);
         localStorage.setItem(cacheKey, JSON.stringify(serverOnly));
@@ -1476,22 +1736,83 @@ window.handleDelete = function (id) {
       updateAccountModalData();
       loadAccounts();
       renderStreakAndBadges();
-      showToast(state.lang === 'zh' ? '已删除账单' : 'Transaction deleted');
 
-      try {
-        await LedgerStore.records.remove(id);
+      const commitCloudDelete = async () => {
+        if (recordToDelete?.image_url && typeof deleteReceiptFromCloud === 'function') {
+          deleteReceiptFromCloud(recordToDelete.image_url).catch(() => {});
+        }
+        if (affectedFundId) {
+          if (typeof saveProjects === 'function') {
+            saveProjects(state.projects, true);
+          }
+          const liveFund = (state.projects || []).find(
+            (p) => String(p.id) === String(affectedFundId),
+          );
+          if (liveFund && typeof syncProjectChangeToCloud === 'function') {
+            syncProjectChangeToCloud(liveFund).catch(() => {});
+          }
+        }
+        try {
+          await LedgerStore.records.remove(id);
+          await Promise.all([
+            loadRecords(),
+            loadSummary(),
+            fetchProjectsFromBackend(),
+            fetchClaimsFromBackend(),
+          ]);
+        } catch (err) {
+          state.records = previousRecords;
+          renderTable();
+          calculateLocalSummaryMetrics();
+          showToast(err.message, true);
+        }
+      };
 
-        await Promise.all([
-          loadRecords(),
-          loadSummary(),
-          fetchProjectsFromBackend(),
-          fetchClaimsFromBackend(),
-        ]);
-      } catch (err) {
+      const undoDelete = () => {
         state.records = previousRecords;
+        try {
+          const serverOnly = state.records.filter((r) => !r.isDraft);
+          localStorage.setItem(cacheKey, JSON.stringify(serverOnly));
+          if (previousReceiptMapRaw !== null) {
+            localStorage.setItem(receiptMapKey, previousReceiptMapRaw);
+          }
+          const restoredProjects = JSON.parse(previousProjectsSnapshot);
+          if (Array.isArray(restoredProjects) && typeof saveProjects === 'function') {
+            saveProjects(restoredProjects, false);
+          }
+          const restoredRecurring = JSON.parse(previousRecurringSnapshot);
+          if (
+            Array.isArray(restoredRecurring) &&
+            typeof saveRecurringItems === 'function'
+          ) {
+            saveRecurringItems(restoredRecurring, false);
+          }
+        } catch (e) {}
+
+        updateMonthFilterDropdown(state.records);
         renderTable();
         calculateLocalSummaryMetrics();
-        showToast(err.message, true);
+        renderBudgetTracker();
+        if (typeof renderSinkingFunds === 'function') renderSinkingFunds();
+        if (typeof renderRecurringItems === 'function') renderRecurringItems();
+        updateAccountModalData();
+        loadAccounts();
+        renderStreakAndBadges();
+      };
+
+      if (typeof window.scheduleUndoableDelete === 'function') {
+        window.scheduleUndoableDelete({
+          message: state.lang === 'zh' ? '已删除账单' : 'Transaction deleted',
+          undoMessage:
+            state.lang === 'zh'
+              ? '已撤销删除，账单已还原'
+              : 'Delete undone; record restored',
+          onUndo: undoDelete,
+          onCommit: commitCloudDelete,
+        });
+      } else {
+        showToast(state.lang === 'zh' ? '已删除账单' : 'Transaction deleted');
+        await commitCloudDelete();
       }
     },
   });
@@ -1541,49 +1862,244 @@ async function compressReceiptImage(file, maxDimension = 1080, quality = 0.78) {
   });
 }
 
-/**
- * Handle receipt file selection, compress image, and populate the preview drawer.
- */
-async function handleReceiptFileSelected(e) {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  if (!file.type.startsWith('image/')) {
-    showToast(
-      state.lang === 'zh' ? '请选择有效的图片' : 'Please select a valid image',
-      true,
-    );
-    return;
+const MAX_RECEIPT_IMAGES = 5;
+
+function parseReceiptImageUrls(raw) {
+  if (typeof window.LedgerDomain?.parseImageUrls === 'function') {
+    return window.LedgerDomain.parseImageUrls(raw);
   }
-  try {
-    const { dataUrl, sizeKb, width, height } = await compressReceiptImage(file);
-    state.pendingReceiptDataUrl = dataUrl;
-    state.pendingReceiptSizeKb = sizeKb;
-    if (elements.receiptPreviewImg) elements.receiptPreviewImg.src = dataUrl;
-    if (elements.receiptPreviewMeta) {
-      const formatLabel = dataUrl.startsWith('data:image/webp')
-        ? 'WebP'
-        : 'JPEG';
-      elements.receiptPreviewMeta.textContent = `${formatLabel} · ${width}×${height} · ~${sizeKb} KB`;
+  if (Array.isArray(raw)) return raw.filter(Boolean);
+  if (!raw || typeof raw !== 'string') return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+    } catch {
+      return [];
     }
-    elements.receiptPreviewDrawer?.classList.remove('hidden');
-    elements.triggerReceiptUploadBtn?.classList.add('active');
-    triggerHaptic(10);
-  } catch (err) {
-    showToast(err.message || 'Image compression failed', true);
   }
+  return [trimmed];
+}
+window.parseReceiptImageUrls = parseReceiptImageUrls;
+
+function serializeReceiptImageUrls(urls) {
+  if (typeof window.LedgerDomain?.serializeImageUrls === 'function') {
+    return window.LedgerDomain.serializeImageUrls(urls, MAX_RECEIPT_IMAGES);
+  }
+  const clean = (Array.isArray(urls) ? urls : [])
+    .filter(Boolean)
+    .slice(0, MAX_RECEIPT_IMAGES);
+  if (clean.length === 0) return null;
+  if (clean.length === 1) return clean[0];
+  return JSON.stringify(clean);
+}
+window.serializeReceiptImageUrls = serializeReceiptImageUrls;
+
+function hasPendingDataImage(raw) {
+  return parseReceiptImageUrls(raw).some((u) =>
+    String(u).startsWith('data:image/'),
+  );
+}
+window.hasPendingDataImage = hasPendingDataImage;
+
+function createReceiptStripController({
+  itemsKey,
+  dataUrlKey,
+  sizeKbKey,
+  stripId,
+  addBtnId,
+  getPreviewImg,
+  getPreviewMeta,
+  getDrawer,
+  getTriggerBtn,
+  getFileInput,
+}) {
+  const syncFromItems = () => {
+    const items = Array.isArray(state[itemsKey])
+      ? state[itemsKey].slice(0, MAX_RECEIPT_IMAGES)
+      : [];
+    state[itemsKey] = items;
+    state[dataUrlKey] = serializeReceiptImageUrls(items.map((item) => item.url));
+    state[sizeKbKey] = items.reduce(
+      (sum, item) => sum + (Number(item.sizeKb) || 0),
+      0,
+    );
+    const previewImg = getPreviewImg?.();
+    if (previewImg) previewImg.src = items[0]?.url || '';
+  };
+
+  const renderStrip = () => {
+    const items = Array.isArray(state[itemsKey]) ? state[itemsKey] : [];
+    const strip = document.getElementById(stripId);
+    const drawer = getDrawer?.();
+    const triggerBtn = getTriggerBtn?.();
+    const metaEl = getPreviewMeta?.();
+
+    if (items.length === 0) {
+      if (strip) strip.innerHTML = '';
+      drawer?.classList.add('hidden');
+      triggerBtn?.classList.remove('active');
+      return;
+    }
+
+    if (metaEl) {
+      const totalKb = state[sizeKbKey] || 0;
+      const countLabel =
+        state.lang === 'zh'
+          ? `${items.length} / ${MAX_RECEIPT_IMAGES} 张`
+          : `${items.length} / ${MAX_RECEIPT_IMAGES}`;
+      metaEl.textContent =
+        totalKb > 0 ? `${countLabel} · WebP · ~${totalKb} KB` : `${countLabel} · WebP`;
+    }
+
+    if (strip) {
+      const urls = items.map((item) => item.url);
+      const cardsHtml = items
+        .map(
+          (item, idx) => `
+          <div class="receipt-thumb-card" data-thumb-idx="${idx}">
+            <img src="${escapeHtml(item.url)}" alt="Receipt ${idx + 1}" />
+            <button type="button" class="receipt-thumb-remove" data-remove-idx="${idx}" aria-label="Remove photo ${idx + 1}">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+        `,
+        )
+        .join('');
+      const addBtnHtml =
+        items.length < MAX_RECEIPT_IMAGES
+          ? `<button type="button" class="receipt-thumb-add" id="${addBtnId}" aria-label="Add more photos">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>`
+          : '';
+      strip.innerHTML = cardsHtml + addBtnHtml;
+
+      strip.querySelectorAll('.receipt-thumb-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          const idx = Number(card.dataset.thumbIdx) || 0;
+          openReceiptLightbox(urls, t('view_receipt'), '', idx);
+        });
+      });
+      strip.querySelectorAll('.receipt-thumb-remove').forEach((btn) => {
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          removeAt(Number(btn.dataset.removeIdx));
+        });
+      });
+      document.getElementById(addBtnId)?.addEventListener('click', () => {
+        getFileInput?.()?.click();
+      });
+    }
+
+    drawer?.classList.remove('hidden');
+    triggerBtn?.classList.add('active');
+  };
+
+  const removeAt = (index) => {
+    if (!Array.isArray(state[itemsKey])) return;
+    state[itemsKey].splice(index, 1);
+    syncFromItems();
+    renderStrip();
+    triggerHaptic(8);
+  };
+
+  const handleFilesSelected = async (e) => {
+    const files = Array.from(e.target?.files || []);
+    if (files.length === 0) return;
+
+    const existing = Array.isArray(state[itemsKey]) ? [...state[itemsKey]] : [];
+    const remainingSlots = MAX_RECEIPT_IMAGES - existing.length;
+    if (remainingSlots <= 0) {
+      showToast(t('receipt_max_limit_toast'), true);
+      if (e.target) e.target.value = '';
+      return;
+    }
+
+    const imageFiles = files.filter((f) => f && f.type && f.type.startsWith('image/'));
+    if (imageFiles.length === 0) {
+      showToast(
+        state.lang === 'zh' ? '请选择有效的图片' : 'Please select a valid image',
+        true,
+      );
+      if (e.target) e.target.value = '';
+      return;
+    }
+
+    if (imageFiles.length > remainingSlots) {
+      showToast(t('receipt_max_limit_toast'), true);
+    }
+    const batch = imageFiles.slice(0, remainingSlots);
+
+    try {
+      for (const file of batch) {
+        const { dataUrl, sizeKb } = await compressReceiptImage(file);
+        existing.push({ url: dataUrl, sizeKb });
+      }
+      state[itemsKey] = existing;
+      syncFromItems();
+      renderStrip();
+      triggerHaptic(10);
+    } catch (err) {
+      showToast(err.message || 'Image compression failed', true);
+    } finally {
+      if (e.target) e.target.value = '';
+    }
+  };
+
+  const clear = (withHaptic = false) => {
+    state[itemsKey] = [];
+    state[dataUrlKey] = null;
+    state[sizeKbKey] = 0;
+    const fileInput = getFileInput?.();
+    if (fileInput) fileInput.value = '';
+    const previewImg = getPreviewImg?.();
+    if (previewImg) previewImg.src = '';
+    const strip = document.getElementById(stripId);
+    if (strip) strip.innerHTML = '';
+    getDrawer?.()?.classList.add('hidden');
+    getTriggerBtn?.()?.classList.remove('active');
+    if (withHaptic) triggerHaptic(8);
+  };
+
+  return { syncFromItems, renderStrip, removeAt, handleFilesSelected, clear };
+}
+window.createReceiptStripController = createReceiptStripController;
+
+const mainReceiptStripCtrl = createReceiptStripController({
+  itemsKey: 'pendingReceiptItems',
+  dataUrlKey: 'pendingReceiptDataUrl',
+  sizeKbKey: 'pendingReceiptSizeKb',
+  stripId: 'receiptThumbStrip',
+  addBtnId: 'receiptStripAddBtn',
+  getPreviewImg: () => elements.receiptPreviewImg,
+  getPreviewMeta: () => elements.receiptPreviewMeta,
+  getDrawer: () => elements.receiptPreviewDrawer,
+  getTriggerBtn: () => elements.triggerReceiptUploadBtn,
+  getFileInput: () => elements.receiptFileInput,
+});
+
+function syncPendingReceiptFromItems() {
+  mainReceiptStripCtrl.syncFromItems();
 }
 
-/**
- * Clear pending receipt image from state and hide the preview drawer.
- */
+function renderPendingReceiptStrip() {
+  mainReceiptStripCtrl.renderStrip();
+}
+
+function handleReceiptFileSelected(e) {
+  return mainReceiptStripCtrl.handleFilesSelected(e);
+}
+
 function clearPendingReceipt() {
-  state.pendingReceiptDataUrl = null;
-  state.pendingReceiptSizeKb = 0;
-  if (elements.receiptFileInput) elements.receiptFileInput.value = '';
-  if (elements.receiptPreviewImg) elements.receiptPreviewImg.src = '';
-  elements.receiptPreviewDrawer?.classList.add('hidden');
-  elements.triggerReceiptUploadBtn?.classList.remove('active');
-  triggerHaptic(8);
+  mainReceiptStripCtrl.clear(true);
 }
 
 let receiptZoomState = {
@@ -1767,21 +2283,115 @@ function initReceiptLightboxZoomGestures() {
     { passive: false },
   );
 
-  frame.addEventListener('touchend', () => {
+  let swipeStartX = 0;
+  let swipeStartY = 0;
+  frame.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length === 1 && receiptZoomState.scale <= 1.01) {
+        swipeStartX = e.touches[0].clientX;
+        swipeStartY = e.touches[0].clientY;
+      } else {
+        swipeStartX = 0;
+      }
+    },
+    { passive: true },
+  );
+
+  frame.addEventListener('touchend', (e) => {
+    if (
+      swipeStartX &&
+      receiptZoomState.scale <= 1.01 &&
+      lightboxGalleryUrls.length > 1 &&
+      e.changedTouches &&
+      e.changedTouches.length === 1
+    ) {
+      const dx = e.changedTouches[0].clientX - swipeStartX;
+      const dy = e.changedTouches[0].clientY - swipeStartY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        stepReceiptLightbox(dx < 0 ? 1 : -1);
+      }
+    }
+    swipeStartX = 0;
     receiptZoomState.isDragging = false;
     receiptZoomState.initialPinchDist = 0;
     img.classList.remove('is-dragging');
   });
+
+  document
+    .getElementById('prevReceiptLightboxBtn')
+    ?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      stepReceiptLightbox(-1);
+    });
+  document
+    .getElementById('nextReceiptLightboxBtn')
+    ?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      stepReceiptLightbox(1);
+    });
+  window.addEventListener('keydown', (e) => {
+    if (
+      !elements.receiptLightboxModal ||
+      elements.receiptLightboxModal.classList.contains('hidden') ||
+      lightboxGalleryUrls.length <= 1
+    ) {
+      return;
+    }
+    if (e.key === 'ArrowLeft') stepReceiptLightbox(-1);
+    else if (e.key === 'ArrowRight') stepReceiptLightbox(1);
+  });
+}
+
+let lightboxGalleryUrls = [];
+let lightboxGalleryIndex = 0;
+
+function renderLightboxGalleryFrame() {
+  const total = lightboxGalleryUrls.length;
+  if (total === 0) return;
+  const idx = ((lightboxGalleryIndex % total) + total) % total;
+  lightboxGalleryIndex = idx;
+  setReceiptLightboxZoom(1, 0, 0);
+  if (elements.receiptLightboxImg) {
+    elements.receiptLightboxImg.src = lightboxGalleryUrls[idx];
+  }
+  const prevBtn = document.getElementById('prevReceiptLightboxBtn');
+  const nextBtn = document.getElementById('nextReceiptLightboxBtn');
+  const counterEl = document.getElementById('receiptLightboxCounter');
+  const isMulti = total > 1;
+  prevBtn?.classList.toggle('hidden', !isMulti);
+  nextBtn?.classList.toggle('hidden', !isMulti);
+  if (counterEl) {
+    counterEl.classList.toggle('hidden', !isMulti);
+    counterEl.textContent = `${idx + 1} / ${total}`;
+  }
+}
+
+function stepReceiptLightbox(delta) {
+  if (lightboxGalleryUrls.length <= 1) return;
+  lightboxGalleryIndex += delta;
+  triggerHaptic(8);
+  renderLightboxGalleryFrame();
 }
 
 /**
- * Open full-screen receipt lightbox modal with history stack integration.
+ * Open full-screen receipt lightbox modal (supports single URL, JSON array string, or URL array).
  */
-function openReceiptLightbox(imgSrc, titleText = '', subText = '') {
-  if (!imgSrc || !elements.receiptLightboxModal) return;
+function openReceiptLightbox(
+  urlsOrSingle,
+  titleText = '',
+  subText = '',
+  startIndex = 0,
+) {
+  const urls = parseReceiptImageUrls(urlsOrSingle);
+  if (urls.length === 0 || !elements.receiptLightboxModal) return;
   triggerHaptic(10);
-  setReceiptLightboxZoom(1, 0, 0);
-  if (elements.receiptLightboxImg) elements.receiptLightboxImg.src = imgSrc;
+  lightboxGalleryUrls = urls;
+  lightboxGalleryIndex = Math.max(
+    0,
+    Math.min(Number(startIndex) || 0, urls.length - 1),
+  );
+  renderLightboxGalleryFrame();
   if (elements.receiptLightboxTitle) {
     elements.receiptLightboxTitle.textContent = titleText || t('view_receipt');
   }
@@ -1798,6 +2408,8 @@ function openReceiptLightbox(imgSrc, titleText = '', subText = '') {
 function closeReceiptLightbox(fromPopState = false) {
   triggerHaptic(10);
   setReceiptLightboxZoom(1, 0, 0);
+  lightboxGalleryUrls = [];
+  lightboxGalleryIndex = 0;
   elements.receiptLightboxModal?.classList.add('hidden');
   popModalHistoryIfCleared(fromPopState === true);
 }
@@ -1828,11 +2440,7 @@ function getReceiptExtFromMime(mime) {
   return '.webp';
 }
 
-/**
- * Upload compressed receipt image to Supabase Storage bucket `receipt-images`,
- * falling back to the compressed DataURL when offline or in local SQLite mode.
- */
-async function uploadReceiptToCloud(dataUrl) {
+async function uploadSingleReceiptDataUrl(dataUrl) {
   if (!dataUrl || !String(dataUrl).startsWith('data:image/')) return dataUrl;
   const userId = state.user?.id;
   if (!supabaseClient || !userId || !navigator.onLine) {
@@ -1862,21 +2470,47 @@ async function uploadReceiptToCloud(dataUrl) {
 }
 
 /**
- * Remove a receipt image file from Supabase Storage bucket `receipt-images`.
+ * Upload one or more compressed receipt images to Supabase Storage bucket `receipt-images`.
+ * Each image is uploaded in its own try/catch so a single failure keeps its compressed DataURL
+ * while already-uploaded images preserve their cloud URLs.
  */
-async function deleteReceiptFromCloud(imageUrl) {
-  if (!imageUrl || !supabaseClient || !state.user?.id) return;
+async function uploadReceiptToCloud(rawUrlOrJson) {
+  const urls = parseReceiptImageUrls(rawUrlOrJson);
+  if (urls.length === 0) return rawUrlOrJson || null;
+  const results = [];
+  for (const itemUrl of urls) {
+    if (String(itemUrl).startsWith('data:image/')) {
+      results.push(await uploadSingleReceiptDataUrl(itemUrl));
+    } else {
+      results.push(itemUrl);
+    }
+  }
+  return serializeReceiptImageUrls(results);
+}
+
+/**
+ * Remove one or more receipt image files from Supabase Storage bucket `receipt-images`.
+ */
+async function deleteReceiptFromCloud(rawUrlOrJson) {
+  if (!rawUrlOrJson || !supabaseClient || !state.user?.id) return;
+  const urls = parseReceiptImageUrls(rawUrlOrJson);
   const marker = '/receipt-images/';
-  const idx = String(imageUrl).indexOf(marker);
-  if (idx === -1) return;
-  const storagePath = decodeURIComponent(
-    String(imageUrl)
-      .slice(idx + marker.length)
-      .split('?')[0],
-  );
-  if (!storagePath.startsWith(`${state.user.id}/`)) return;
+  const paths = [];
+  for (const imageUrl of urls) {
+    const idx = String(imageUrl).indexOf(marker);
+    if (idx === -1) continue;
+    const storagePath = decodeURIComponent(
+      String(imageUrl)
+        .slice(idx + marker.length)
+        .split('?')[0],
+    );
+    if (storagePath.startsWith(`${state.user.id}/`)) {
+      paths.push(storagePath);
+    }
+  }
+  if (paths.length === 0) return;
   try {
-    await supabaseClient.storage.from('receipt-images').remove([storagePath]);
+    await supabaseClient.storage.from('receipt-images').remove(paths);
   } catch (err) {
     // Ignore cloud storage deletion errors
   }

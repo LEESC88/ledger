@@ -200,6 +200,397 @@ function computeProjectProgress(project) {
   return { target, spent, remaining, progressPercent, isOverBudget };
 }
 
+/**
+ * 6. 校验全量 JSON 备份快照结构与版本，返回标准化快照及 6 类数据条数摘要
+ */
+function validateBackupSnapshot(payload) {
+  const isPlainObject = (v) =>
+    Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  if (!isPlainObject(payload)) {
+    return { valid: false, error: 'Invalid JSON backup payload' };
+  }
+  if (payload.schemaVersion !== 1) {
+    return { valid: false, error: 'Unsupported backup schemaVersion' };
+  }
+  const d = payload.data;
+  if (!isPlainObject(d)) {
+    return { valid: false, error: 'Missing backup data object' };
+  }
+  const hasValidTopUps =
+    isPlainObject(d.budgetTopUps) ||
+    (Array.isArray(d.budgetTopUps) && d.budgetTopUps.length === 0);
+  if (
+    !Array.isArray(d.records) ||
+    !isPlainObject(d.budgets) ||
+    !hasValidTopUps ||
+    !Array.isArray(d.projects) ||
+    !Array.isArray(d.recurringItems) ||
+    !Array.isArray(d.claims)
+  ) {
+    return { valid: false, error: 'Invalid backup data collections' };
+  }
+  const normalizedTopUps = Array.isArray(d.budgetTopUps) ? {} : d.budgetTopUps;
+  const topUpCount = Object.values(normalizedTopUps).reduce(
+    (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
+    0,
+  );
+  const rawScope = isPlainObject(payload.scope) ? payload.scope : null;
+  const validScopeTypes = new Set(['all', 'year', 'month']);
+  const normalizedScope =
+    rawScope && validScopeTypes.has(rawScope.type)
+      ? {
+          type: rawScope.type,
+          value:
+            rawScope.type === 'all'
+              ? null
+              : typeof rawScope.value === 'string' && rawScope.value.trim()
+                ? rawScope.value.trim()
+                : null,
+        }
+      : { type: 'all', value: null };
+  return {
+    valid: true,
+    snapshot: {
+      schemaVersion: 1,
+      appVersion:
+        typeof payload.appVersion === 'string' ? payload.appVersion : 'unknown',
+      exportedAt:
+        typeof payload.exportedAt === 'string' ? payload.exportedAt : null,
+      currency: typeof payload.currency === 'string' ? payload.currency : null,
+      scope: normalizedScope,
+      data: {
+        records: d.records,
+        budgets: d.budgets,
+        budgetTopUps: normalizedTopUps,
+        projects: d.projects,
+        recurringItems: d.recurringItems,
+        claims: d.claims,
+      },
+    },
+    summary: {
+      records: d.records.length,
+      budgets: Object.keys(d.budgets).length,
+      budgetTopUps: topUpCount,
+      projects: d.projects.length,
+      recurringItems: d.recurringItems.length,
+      claims: d.claims.length,
+    },
+  };
+}
+
+/**
+ * 6b. 按时间范围（all / year / month）切片 6 类备份数据
+ */
+function filterBackupDataByScope(data, scope = { type: 'all', value: null }) {
+  const safe = {
+    records: Array.isArray(data?.records) ? data.records : [],
+    budgets:
+      data?.budgets &&
+      typeof data.budgets === 'object' &&
+      !Array.isArray(data.budgets)
+        ? data.budgets
+        : {},
+    budgetTopUps:
+      data?.budgetTopUps &&
+      typeof data.budgetTopUps === 'object' &&
+      !Array.isArray(data.budgetTopUps)
+        ? data.budgetTopUps
+        : {},
+    projects: Array.isArray(data?.projects) ? data.projects : [],
+    recurringItems: Array.isArray(data?.recurringItems)
+      ? data.recurringItems
+      : [],
+    claims: Array.isArray(data?.claims) ? data.claims : [],
+  };
+
+  if (!scope || scope.type === 'all' || !scope.value) {
+    return safe;
+  }
+
+  const target = String(scope.value).trim();
+  const matchesDate = (val) => {
+    if (!val) return false;
+    const str = String(val);
+    if (scope.type === 'year')
+      return str.startsWith(`${target}-`) || str === target;
+    if (scope.type === 'month') return str.startsWith(target);
+    return true;
+  };
+  const matchesMonthKey = (monthKey) => {
+    if (!monthKey) return false;
+    const str = String(monthKey);
+    if (scope.type === 'year') return str.startsWith(`${target}-`);
+    if (scope.type === 'month') return str === target;
+    return true;
+  };
+
+  const records = safe.records.filter((r) => matchesDate(r?.date));
+
+  const budgets = {};
+  for (const [k, v] of Object.entries(safe.budgets)) {
+    if (matchesMonthKey(k)) budgets[k] = v;
+  }
+
+  const budgetTopUps = {};
+  for (const [k, v] of Object.entries(safe.budgetTopUps)) {
+    if (matchesMonthKey(k)) budgetTopUps[k] = v;
+  }
+
+  const projects = safe.projects.filter(
+    (p) =>
+      matchesMonthKey(p?.month) ||
+      matchesDate(p?.start_date) ||
+      matchesDate(p?.deadline) ||
+      matchesDate(p?.created_at) ||
+      (Array.isArray(p?.entries) &&
+        p.entries.some((e) => matchesDate(e?.date))),
+  );
+
+  const recurringItems = safe.recurringItems
+    .map((item) => {
+      if (!Array.isArray(item?.entries)) return item;
+      return {
+        ...item,
+        entries: item.entries.filter((e) => matchesDate(e?.date)),
+      };
+    })
+    .filter(
+      (item) =>
+        (Array.isArray(item?.entries) && item.entries.length > 0) ||
+        matchesDate(item?.created_at),
+    );
+
+  const claims = safe.claims.filter(
+    (c) =>
+      matchesDate(c?.date) ||
+      matchesDate(c?.start_date) ||
+      matchesDate(c?.deadline),
+  );
+
+  return {
+    records,
+    budgets,
+    budgetTopUps,
+    projects,
+    recurringItems,
+    claims,
+  };
+}
+
+/**
+ * 7. 安全合并本地与备份集合（按 keyFn 去重，保留本地已有记录并补齐缺失项）
+ */
+function mergeBackupCollection(
+  localItems,
+  incomingItems,
+  keyFn = (item) => item?.id,
+) {
+  const localList = Array.isArray(localItems) ? localItems : [];
+  const incomingList = Array.isArray(incomingItems) ? incomingItems : [];
+  const merged = new Map();
+  const getKey = (item) => {
+    const raw = typeof keyFn === 'function' ? keyFn(item) : item?.id;
+    if (raw === undefined || raw === null || raw === '') return null;
+    return String(raw);
+  };
+  for (const item of localList) {
+    const key = getKey(item);
+    if (key !== null && !merged.has(key)) {
+      merged.set(key, item);
+    }
+  }
+  for (const item of incomingList) {
+    const key = getKey(item);
+    if (key !== null && !merged.has(key)) {
+      merged.set(key, item);
+    }
+  }
+  return Array.from(merged.values());
+}
+
+/**
+ * 8. 解析账单 image_url 字段（兼容空值、历史单图字符串、多图 JSON 数组与非法 JSON 兜底）
+ */
+function parseImageUrls(raw) {
+  if (Array.isArray(raw)) {
+    return raw
+      .map((u) => (typeof u === 'string' ? u.trim() : ''))
+      .filter(Boolean);
+  }
+  if (!raw || typeof raw !== 'string') return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((u) => (typeof u === 'string' ? u.trim() : ''))
+          .filter(Boolean);
+      }
+    } catch {
+      return [];
+    }
+    return [];
+  }
+  return [trimmed];
+}
+
+/**
+ * 9. 序列化多图数组回 image_url（0 张 -> null，1 张 -> 原字符串，2-5 张 -> JSON 字符串）
+ */
+function serializeImageUrls(urls, maxCount = 5) {
+  const list = Array.isArray(urls)
+    ? urls.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean)
+    : parseImageUrls(urls);
+  const limit = Math.max(1, Number(maxCount) || 5);
+  const capped = list.slice(0, limit);
+  if (capped.length === 0) return null;
+  if (capped.length === 1) return capped[0];
+  return JSON.stringify(capped);
+}
+
+/**
+ * 10. 计算周期分期还清模式（installment）进度与自动已还清判定
+ */
+function computeInstallmentProgress(item) {
+  const target = roundCurrency(
+    Math.max(0, parseFloat(item?.target_total) || 0),
+  );
+  const entries = Array.isArray(item?.entries) ? item.entries : [];
+  const paid = roundCurrency(
+    entries.reduce(
+      (sum, e) => sum + Math.max(0, parseFloat(e?.amount) || 0),
+      0,
+    ),
+  );
+  const remaining = roundCurrency(Math.max(0, target - paid));
+  const progressPercent =
+    target > 0 ? Math.min(100, roundCurrency((paid / target) * 100)) : 0;
+  const isSettled =
+    item?.mode === 'installment' && target > 0 && paid >= target - 0.001;
+  const totalMonths = Math.max(0, parseInt(item?.total_months, 10) || 0);
+  const paidMonths = entries.length;
+  const remainingMonths =
+    totalMonths > 0 ? Math.max(0, totalMonths - paidMonths) : 0;
+  return {
+    target,
+    paid,
+    remaining,
+    progressPercent,
+    isSettled,
+    totalMonths,
+    paidMonths,
+    remainingMonths,
+  };
+}
+
+/**
+ * 11. 汇总指定月份的日常支出总额（自动排除专款消费记录，防止重复扣减月度日常预算）
+ */
+function computeDailyExpenseExcludingProjects(records, month = 'all') {
+  const list = (Array.isArray(records) ? records : []).filter((r) => {
+    if (!r || r.type === 'income') return false;
+    if (month !== 'all' && !String(r.date || '').startsWith(month)) {
+      return false;
+    }
+    return !isProjectLinkedRecord(r);
+  });
+
+  const total = list.reduce(
+    (sum, r) => sum + Math.abs(parseFloat(r.amount) || 0),
+    0,
+  );
+  return roundCurrency(total);
+}
+
+/**
+ * 12. 白名单解析金额输入框简易加减算式（严禁 eval / Function，仅允许数字、小数点与 + / -）
+ */
+function evaluateAmountExpression(raw) {
+  const cleaned = String(raw ?? '').replace(/\s+/g, '');
+  if (!cleaned) {
+    return { valid: false, value: null, isExpression: false };
+  }
+
+  const exprRegex =
+    /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[+-](?:\d+(?:\.\d*)?|\.\d+))*$/;
+  const isExpression = /[+-]/.test(cleaned.slice(1));
+  if (!exprRegex.test(cleaned)) {
+    return { valid: false, value: null, isExpression };
+  }
+
+  const tokens = cleaned.match(/[+-]?(?:\d+(?:\.\d*)?|\.\d+)/g) || [];
+  const sum = tokens.reduce((acc, tok) => acc + parseFloat(tok), 0);
+  if (!Number.isFinite(sum)) {
+    return { valid: false, value: null, isExpression };
+  }
+
+  return { valid: true, value: roundCurrency(sum), isExpression };
+}
+
+/**
+ * 13. 过滤掉 image_url 中的内联 data:image/ Base64（兼容单图与多图 JSON 数组），防止大体积 Base64 写入云端数据库
+ */
+function stripInlineDataImages(raw, maxCount = 5) {
+  const urls = parseImageUrls(raw);
+  const cloudOnly = urls.filter(
+    (u) => !String(u).toLowerCase().startsWith('data:image/'),
+  );
+  return serializeImageUrls(cloudOnly, maxCount);
+}
+
+/**
+ * 14. 拆分 image_url 中的已上传云端图与待补传内联 Base64 图（用于弱网多图分批重试）
+ */
+function partitionImageUrls(raw) {
+  const all = parseImageUrls(raw);
+  const cloudUrls = [];
+  const pendingDataUrls = [];
+
+  for (const u of all) {
+    if (String(u).toLowerCase().startsWith('data:image/')) {
+      pendingDataUrls.push(u);
+    } else {
+      cloudUrls.push(u);
+    }
+  }
+  return {
+    cloudUrls,
+    pendingDataUrls,
+    hasPending: pendingDataUrls.length > 0,
+  };
+}
+
+/**
+ * 15. 统一生成带专款标签前缀的总账备注（如 "[专款 · 旅游] 机票"）
+ */
+function formatProjectNotePrefix(fundTitle, entryTitle = '') {
+  const cleanFund = String(fundTitle || '').trim();
+  const cleanEntry = String(entryTitle || '').trim();
+  if (!cleanFund) return cleanEntry;
+  const tag = `[专款 · ${cleanFund}]`;
+  return cleanEntry ? `${tag} ${cleanEntry}` : tag;
+}
+
+/**
+ * 16. 从总账备注中解析专款名称（兼容 [专款 · X]、[专款:X]、[Fund · X]），无标签返回 null
+ */
+function parseProjectNoteTitle(note) {
+  const str = String(note || '').trim();
+  if (!str) return null;
+  const m = str.match(/\[(?:专款:|专款\s*·\s*|Fund\s*·\s*)\s*([^\]]+)\]/);
+  return m && m[1] ? m[1].trim() : null;
+}
+
+/**
+ * 17. 统一判断一条总账记录是否关联专款（带 project_id 或备注含专款标签）
+ */
+function isProjectLinkedRecord(record) {
+  if (record?.project_id) return true;
+  return Boolean(parseProjectNoteTitle(record?.note));
+}
+
 const LedgerDomain = {
   roundCurrency,
   computeMonthlySummary,
@@ -207,6 +598,19 @@ const LedgerDomain = {
   computeStreak,
   computeSplitBill,
   computeProjectProgress,
+  validateBackupSnapshot,
+  filterBackupDataByScope,
+  mergeBackupCollection,
+  parseImageUrls,
+  serializeImageUrls,
+  computeInstallmentProgress,
+  computeDailyExpenseExcludingProjects,
+  evaluateAmountExpression,
+  stripInlineDataImages,
+  partitionImageUrls,
+  formatProjectNotePrefix,
+  parseProjectNoteTitle,
+  isProjectLinkedRecord,
 };
 
 export {
@@ -216,6 +620,19 @@ export {
   computeStreak,
   computeSplitBill,
   computeProjectProgress,
+  validateBackupSnapshot,
+  filterBackupDataByScope,
+  mergeBackupCollection,
+  parseImageUrls,
+  serializeImageUrls,
+  computeInstallmentProgress,
+  computeDailyExpenseExcludingProjects,
+  evaluateAmountExpression,
+  stripInlineDataImages,
+  partitionImageUrls,
+  formatProjectNotePrefix,
+  parseProjectNoteTitle,
+  isProjectLinkedRecord,
   LedgerDomain,
 };
 

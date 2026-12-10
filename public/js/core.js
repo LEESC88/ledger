@@ -7,7 +7,7 @@
  * ============================================================================
  */
 // Current Client Release Version
-const APP_VERSION = '1.6.5';
+const APP_VERSION = '1.7.0';
 
 // Default BaaS Cloud Configuration (Decoded from safe payload, overridable by window.__ENV__)
 const SUPABASE_DEFAULT_CONFIG = {
@@ -1079,10 +1079,10 @@ function fitKpiMiniValues() {
 window.addEventListener('resize', fitKpiMiniValues);
 
 /**
- * Display Floating Toast Notification
+ * Display Floating Toast Notification (supports optional Undo/Action button)
  */
 let toastTimeout;
-function showToast(message, isError = false) {
+function showToast(message, isError = false, options = null) {
   clearTimeout(toastTimeout);
   elements.toastMessage.textContent = message;
   elements.toast.classList.remove('hidden');
@@ -1092,9 +1092,99 @@ function showToast(message, isError = false) {
     elements.toast.classList.remove('toast-error');
   }
 
+  const actionBtn = document.getElementById('toastActionBtn');
+  if (actionBtn) {
+    if (options && options.actionText && typeof options.onAction === 'function') {
+      actionBtn.textContent = options.actionText;
+      actionBtn.classList.remove('hidden');
+      actionBtn.onclick = () => {
+        clearTimeout(toastTimeout);
+        actionBtn.classList.add('hidden');
+        actionBtn.onclick = null;
+        elements.toast.classList.add('hidden');
+        options.onAction();
+      };
+    } else {
+      actionBtn.classList.add('hidden');
+      actionBtn.onclick = null;
+    }
+  }
+
+  const duration =
+    options && Number(options.duration) > 0 ? Number(options.duration) : 2600;
   toastTimeout = setTimeout(() => {
     elements.toast.classList.add('hidden');
-  }, 2600);
+    if (actionBtn) {
+      actionBtn.classList.add('hidden');
+      actionBtn.onclick = null;
+    }
+  }, duration);
+}
+
+/**
+ * Shared 4-Second Undoable Delete Coordinator (Works across Records, Projects, Claims, Recurring & Budget Top-Ups)
+ */
+let activeGlobalUndoJob = null;
+
+function flushGlobalUndoDelete() {
+  if (!activeGlobalUndoJob) return;
+  const job = activeGlobalUndoJob;
+  activeGlobalUndoJob = null;
+  clearTimeout(job.timer);
+  try {
+    job.onCommit?.();
+  } catch (err) {
+    console.warn('flushGlobalUndoDelete commit warning:', err);
+  }
+}
+window.flushGlobalUndoDelete = flushGlobalUndoDelete;
+
+function scheduleUndoableDelete({
+  message,
+  undoMessage,
+  onUndo,
+  onCommit,
+  duration = 4000,
+}) {
+  flushGlobalUndoDelete();
+  const jobId = `undo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const timer = setTimeout(() => {
+    if (activeGlobalUndoJob && activeGlobalUndoJob.id === jobId) {
+      activeGlobalUndoJob = null;
+      try {
+        onCommit?.();
+      } catch (err) {
+        console.warn('scheduleUndoableDelete commit warning:', err);
+      }
+    }
+  }, duration);
+
+  activeGlobalUndoJob = { id: jobId, timer, onCommit };
+
+  showToast(message, false, {
+    actionText: typeof t === 'function' ? t('btn_undo') : 'Undo',
+    duration,
+    onAction: () => {
+      if (!activeGlobalUndoJob || activeGlobalUndoJob.id !== jobId) return;
+      clearTimeout(activeGlobalUndoJob.timer);
+      activeGlobalUndoJob = null;
+      try {
+        onUndo?.();
+      } catch (err) {
+        console.warn('scheduleUndoableDelete undo warning:', err);
+      }
+      if (typeof triggerHaptic === 'function') triggerHaptic(10);
+      showToast(
+        undoMessage ||
+          (state.lang === 'zh' ? '已撤销删除并还原' : 'Delete undone; restored'),
+      );
+    },
+  });
+}
+window.scheduleUndoableDelete = scheduleUndoableDelete;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', flushGlobalUndoDelete);
 }
 
 /**

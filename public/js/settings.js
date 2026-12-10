@@ -613,38 +613,59 @@ async function backupAndCleanExpiredReceipts() {
     const packedRecords = [];
     let failedCount = 0;
 
+    const usedFileNames = new Set();
     for (let i = 0; i < expiredList.length; i++) {
       const rec = expiredList[i];
       const safeCat = String(rec.category || 'Item').replace(
         /[^a-zA-Z0-9_\u4e00-\u9fa5-]/g,
         '_',
       );
-      let blob = null;
-      try {
-        if (String(rec.image_url).startsWith('data:image/')) {
-          blob = dataUrlToBlob(rec.image_url);
-        } else {
-          const res = await fetch(rec.image_url);
-          if (res.ok) blob = await res.blob();
+      const imageUrls =
+        typeof parseReceiptImageUrls === 'function'
+          ? parseReceiptImageUrls(rec.image_url)
+          : rec.image_url
+            ? [rec.image_url]
+            : [];
+      let recPackedCount = 0;
+      for (let imgIdx = 0; imgIdx < imageUrls.length; imgIdx++) {
+        const currentUrl = imageUrls[imgIdx];
+        let blob = null;
+        try {
+          if (String(currentUrl).startsWith('data:image/')) {
+            blob = dataUrlToBlob(currentUrl);
+          } else {
+            const res = await fetch(currentUrl);
+            if (res.ok) blob = await res.blob();
+          }
+        } catch (e) {}
+        if (!blob) {
+          failedCount++;
+          continue;
         }
-      } catch (e) {}
-      if (!blob) {
-        failedCount++;
-        continue;
+        const lowerUrl = String(currentUrl || '').toLowerCase();
+        const mimeHint =
+          blob?.type ||
+          (lowerUrl.includes('.jpg') || lowerUrl.includes('.jpeg')
+            ? 'image/jpeg'
+            : 'image/webp');
+        const ext = getReceiptExtFromMime(mimeHint);
+        let seq = imgIdx + 1;
+        let fileName = `${rec.date || 'unknown'}_${safeCat}_${seq}${ext}`;
+        while (usedFileNames.has(fileName)) {
+          seq++;
+          fileName = `${rec.date || 'unknown'}_${safeCat}_${seq}${ext}`;
+        }
+        usedFileNames.add(fileName);
+        folder.file(fileName, blob);
+        recPackedCount++;
+        const safeNote = String(rec.note || '').replace(/"/g, '""');
+        csvLines.push(
+          `${rec.date},${rec.type},"${rec.category}","${rec.account_name || 'Cash'}",${rec.amount},"${safeNote}","${fileName}"`,
+        );
       }
-      const lowerUrl = String(rec.image_url || '').toLowerCase();
-      const mimeHint =
-        blob?.type ||
-        (lowerUrl.includes('.jpg') || lowerUrl.includes('.jpeg')
-          ? 'image/jpeg'
-          : 'image/webp');
-      const fileName = `${rec.date || 'unknown'}_${safeCat}_${rec.amount}_${i + 1}${getReceiptExtFromMime(mimeHint)}`;
-      folder.file(fileName, blob);
-      packedRecords.push(rec);
-      const safeNote = String(rec.note || '').replace(/"/g, '""');
-      csvLines.push(
-        `${rec.date},${rec.type},"${rec.category}","${rec.account_name || 'Cash'}",${rec.amount},"${safeNote}","${fileName}"`,
-      );
+      if (recPackedCount > 0 && recPackedCount === imageUrls.length) {
+        packedRecords.push(rec);
+      }
     }
 
     if (packedRecords.length === 0) {
@@ -942,3 +963,4 @@ function resetToGoogleAvatar() {
       : 'Reset to Google profile photo',
   );
 }
+

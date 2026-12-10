@@ -487,6 +487,33 @@
                   <span class="sort-btn-label hidden"></span>
                 </button>
 
+                <!-- Filter Funnel Trigger (Toggles Collapsible Search & Filter Bar) -->
+                <button
+                  type="button"
+                  id="toggleLedgerFilterBtn"
+                  class="btn-sort-records btn-filter-toggle"
+                  aria-label="Filter transactions"
+                  aria-expanded="false"
+                  title="筛选 / 搜索"
+                >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.1"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                  </svg>
+                  <span
+                    id="ledgerFilterActiveDot"
+                    class="filter-active-dot hidden"
+                  ></span>
+                </button>
+
                 <!--Desktop + Create Trigger -->
                 <button
                   type="button"
@@ -509,8 +536,8 @@
               </div>
             </div>
 
-            <!-- Search Bar & Account Filter -->
-            <div class="ledger-search-bar">
+            <!-- Search Bar & Account Filter (Collapsed by Default for First-Screen Visibility) -->
+            <div id="ledgerSearchBar" class="ledger-search-bar is-collapsed">
               <div class="search-input-wrapper">
                 <svg
                   class="search-icon"
@@ -1097,6 +1124,58 @@
               </div>
             </div>
           </div>
+
+          <!-- Account Spending Sources Card (Migrated from Settings to Analytics) -->
+          <div
+            class="column-panel analytics-chart-panel analytics-accounts-card"
+            id="settingsAccountsCenterCard"
+          >
+            <div class="accounts-center-header">
+              <div class="accounts-center-title-row">
+                <div class="accounts-header-text">
+                  <h3
+                    class="settings-group-heading"
+                    id="accountsCenterHeading"
+                    data-i18n="account_spending_title"
+                  >
+                    本月消费来源
+                  </h3>
+                  <p
+                    class="accounts-center-sub"
+                    id="accountsCenterSub"
+                    data-i18n="account_spending_sub"
+                  >
+                    各账户当月支出与渠道分布
+                  </p>
+                </div>
+                <div class="accounts-spending-right-cluster">
+                  <select
+                    id="spendingAccountsMonthFilter"
+                    class="spending-month-select"
+                    aria-label="选择月份"
+                  >
+                    <!-- Populated dynamically -->
+                  </select>
+                  <div class="net-worth-capsule spending-total-capsule">
+                    <span
+                      class="net-worth-label"
+                      id="accountSpendingTotalLabel"
+                      data-i18n="account_spending_total"
+                      >当月总消费</span
+                    >
+                    <div class="net-worth-val">
+                      <span class="currency-sym">RM</span>
+                      <span id="totalNetWorthValue">0.00</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="accounts-wallets-list" id="accountsWalletsList">
+              <!-- Dynamically populated by JS modules -->
+            </div>
+          </div>
         </section>
 
         <!-- =================================================================
@@ -1284,58 +1363,6 @@
               </div>
             </div>
 
-            <!-- 3. Account Spending Sources Card (Payment Channels & Monthly Expenses) -->
-            <div
-              class="column-panel settings-card"
-              id="settingsAccountsCenterCard"
-            >
-              <div class="accounts-center-header">
-                <div class="accounts-center-title-row">
-                  <div class="accounts-header-text">
-                    <h3
-                      class="settings-group-heading"
-                      id="accountsCenterHeading"
-                      data-i18n="account_spending_title"
-                    >
-                      本月消费来源
-                    </h3>
-                    <p
-                      class="accounts-center-sub"
-                      id="accountsCenterSub"
-                      data-i18n="account_spending_sub"
-                    >
-                      各账户当月支出与渠道分布
-                    </p>
-                  </div>
-                  <div class="accounts-spending-right-cluster">
-                    <select
-                      id="spendingAccountsMonthFilter"
-                      class="spending-month-select"
-                      aria-label="选择月份"
-                    >
-                      <!-- Populated dynamically -->
-                    </select>
-                    <div class="net-worth-capsule spending-total-capsule">
-                      <span
-                        class="net-worth-label"
-                        id="accountSpendingTotalLabel"
-                        data-i18n="account_spending_total"
-                        >当月总消费</span
-                      >
-                      <div class="net-worth-val">
-                        <span class="currency-sym">RM</span>
-                        <span id="totalNetWorthValue">0.00</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="accounts-wallets-list" id="accountsWalletsList">
-                <!-- Dynamically populated by JS modules -->
-              </div>
-            </div>
-
             <!-- 3. Preferences & System Card (Language, Theme, Currency, Updates, Backup, Log Out) -->
             <div class="column-panel settings-card">
               <h3
@@ -1457,6 +1484,91 @@
                   >
                     Archive
                   </button>
+                </div>
+              </div>
+
+              <!-- Full JSON Backup & Restore Row -->
+              <div class="settings-row-item">
+                <div class="settings-row-label">
+                  <span class="row-title" data-i18n="json_backup_label"
+                    >Full JSON Backup</span
+                  >
+                  <span class="row-sub" data-i18n="json_backup_desc"
+                    >Export or restore all 6 data collections</span
+                  >
+                </div>
+                <div class="settings-inline-btns">
+                  <button
+                    type="button"
+                    id="exportJsonBackupBtn"
+                    class="btn-settings-outline btn-settings-icon-inline"
+                  >
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.1"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="7 10 12 15 17 10"></polyline>
+                      <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span data-i18n="json_backup_export_btn">Export JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="importJsonBackupBtn"
+                    class="btn-settings-outline btn-settings-icon-inline"
+                  >
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.1"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="17 8 12 3 7 8"></polyline>
+                      <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span data-i18n="json_backup_import_btn">Import JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="undoJsonRestoreBtn"
+                    class="btn-settings-outline btn-settings-icon-inline hidden"
+                  >
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.1"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="1 4 1 10 7 10"></polyline>
+                      <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                    </svg>
+                    <span data-i18n="json_backup_undo_btn">Undo Restore</span>
+                  </button>
+                  <input
+                    type="file"
+                    id="importJsonFileInput"
+                    accept=".json,application/json"
+                    class="hidden"
+                  />
                 </div>
               </div>
 
@@ -1755,15 +1867,22 @@
               <div class="clean-amount-box">
                 <span class="amount-currency-label currency-sym">RM</span>
                 <input
-                  type="number"
+                  type="text"
                   id="inputAmount"
-                  step="0.01"
-                  min="0.01"
                   placeholder="0.00"
                   class="amount-input"
                   inputmode="decimal"
+                  autocomplete="off"
                   required
                 />
+              </div>
+              <div class="amount-calc-bar" data-calc-target="inputAmount">
+                <div class="amount-calc-ops">
+                  <button type="button" class="amount-calc-btn" data-calc-op="+" aria-label="Add">+</button>
+                  <button type="button" class="amount-calc-btn" data-calc-op="-" aria-label="Subtract">−</button>
+                  <button type="button" class="amount-calc-btn is-eq" data-calc-op="=" aria-label="Calculate">=</button>
+                </div>
+                <span id="inputAmountCalcPreview" class="amount-calc-preview hidden"></span>
               </div>
             </div>
 
@@ -1922,6 +2041,30 @@
               </div>
             </div>
 
+            <!-- Low-Frequency Options Collapsible Capsule (Receipts & Split Bill) -->
+            <div class="entry-more-options-wrap">
+              <button
+                type="button"
+                id="toggleEntryMoreOptionsBtn"
+                class="entry-more-options-trigger"
+                aria-expanded="false"
+              >
+                <span data-i18n="entry_more_options_btn">更多选项（票据图片 · AA分账）</span>
+                <svg
+                  class="entry-more-chevron"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div id="entryMoreOptionsBody" class="entry-more-options-body hidden">
             <!-- Advanced Sinking Fund, Split Bill & Receipt Photo Options -->
             <div class="entry-advanced-toggles">
               <button
@@ -1958,74 +2101,55 @@
                 id="receiptFileInput"
                 name="receipt_image"
                 accept="image/*"
+                multiple
                 class="visually-hidden"
               />
             </div>
 
-            <!-- Receipt Photo Preview Card -->
+            <!-- Receipt Photo Preview Card (Multi-Image Strip, up to 5) -->
             <div
               id="receiptPreviewDrawer"
-              class="receipt-preview-drawer hidden"
+              class="receipt-preview-drawer receipt-multi-drawer hidden"
             >
-              <div
-                id="previewReceiptThumbWrap"
-                class="receipt-preview-thumb-wrap"
-                title="查看凭证大图"
-              >
-                <img
-                  id="receiptPreviewImg"
-                  src=""
-                  alt="Receipt Preview"
-                  class="receipt-preview-img"
-                />
-                <span class="receipt-zoom-badge">
+              <div class="receipt-multi-header">
+                <div class="receipt-preview-info">
+                  <span class="receipt-preview-title" data-i18n="receipt_attached"
+                    >已附凭证图片</span
+                  >
+                  <span id="receiptPreviewMeta" class="receipt-preview-meta"
+                    >WebP · 0 KB</span
+                  >
+                </div>
+                <button
+                  type="button"
+                  id="removeReceiptBtn"
+                  class="btn-receipt-remove"
+                  aria-label="Remove all receipt photos"
+                >
                   <svg
-                    width="12"
-                    height="12"
+                    width="15"
+                    height="15"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2"
+                    stroke-width="1.8"
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    <line x1="11" y1="8" x2="11" y2="14"></line>
-                    <line x1="8" y1="11" x2="14" y2="11"></line>
+                    <polyline points="3 6 5 6 21 6"></polyline>
+                    <path
+                      d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+                    ></path>
                   </svg>
-                </span>
+                </button>
               </div>
-              <div class="receipt-preview-info">
-                <span class="receipt-preview-title" data-i18n="receipt_attached"
-                  >已附凭证图片</span
-                >
-                <span id="receiptPreviewMeta" class="receipt-preview-meta"
-                  >WebP · 0 KB</span
-                >
-              </div>
-              <button
-                type="button"
-                id="removeReceiptBtn"
-                class="btn-receipt-remove"
-                aria-label="Remove receipt photo"
-              >
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <polyline points="3 6 5 6 21 6"></polyline>
-                  <path
-                    d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
-                  ></path>
-                </svg>
-              </button>
+              <div id="receiptThumbStrip" class="receipt-thumb-strip"></div>
+              <img
+                id="receiptPreviewImg"
+                src=""
+                alt="Receipt Preview"
+                class="hidden"
+              />
             </div>
 
             <!-- Split Bill Drawer -->
@@ -2088,6 +2212,8 @@
                 </div>
               </div>
             </div>
+              </div>
+            </div>
 
             <!-- Submit Button -->
             <button
@@ -2117,6 +2243,11 @@
       <div id="toastNotification" class="toast hidden">
         <span class="toast-indicator"></span>
         <span id="toastMessage" class="toast-msg">Operation completed</span>
+        <button
+          type="button"
+          id="toastActionBtn"
+          class="toast-action-btn hidden"
+        ></button>
       </div>
 
       <!-- Dedicated In-App Update Modal (Progress Bar & Automatic Installation) -->
@@ -3087,15 +3218,22 @@
                 <div class="clean-amount-box project-entry-amount-box">
                   <span class="amount-currency-label currency-sym">RM</span>
                   <input
-                    type="number"
+                    type="text"
                     id="projectEntryAmountInput"
                     class="amount-input project-entry-amount-input"
                     placeholder="0.00"
-                    step="0.01"
-                    min="0.01"
                     inputmode="decimal"
+                    autocomplete="off"
                     required
                   />
+                </div>
+                <div class="amount-calc-bar" data-calc-target="projectEntryAmountInput">
+                  <div class="amount-calc-ops">
+                    <button type="button" class="amount-calc-btn" data-calc-op="+" aria-label="Add">+</button>
+                    <button type="button" class="amount-calc-btn" data-calc-op="-" aria-label="Subtract">−</button>
+                    <button type="button" class="amount-calc-btn is-eq" data-calc-op="=" aria-label="Calculate">=</button>
+                  </div>
+                  <span id="projectEntryAmountCalcPreview" class="amount-calc-preview hidden"></span>
                 </div>
               </div>
 
@@ -3183,75 +3321,56 @@
                   type="file"
                   id="projectReceiptFileInput"
                   accept="image/*"
+                  multiple
                   class="visually-hidden"
                 />
               </div>
 
               <div
                 id="projectReceiptPreviewDrawer"
-                class="receipt-preview-drawer hidden"
+                class="receipt-preview-drawer receipt-multi-drawer hidden"
               >
-                <div
-                  id="previewProjectReceiptThumbWrap"
-                  class="receipt-preview-thumb-wrap"
-                  title="查看凭证大图"
-                >
-                  <img
-                    id="projectReceiptPreviewImg"
-                    src=""
-                    alt="Receipt Preview"
-                    class="receipt-preview-img"
-                  />
-                  <span class="receipt-zoom-badge">
+                <div class="receipt-multi-header">
+                  <div class="receipt-preview-info">
+                    <span class="receipt-preview-title" data-i18n="receipt_attached"
+                      >已附凭证图片</span
+                    >
+                    <span
+                      id="projectReceiptPreviewMeta"
+                      class="receipt-preview-meta"
+                      >WebP · 0 KB</span
+                    >
+                  </div>
+                  <button
+                    type="button"
+                    id="removeProjectReceiptBtn"
+                    class="btn-receipt-remove"
+                    aria-label="Remove all receipt photos"
+                  >
                     <svg
-                      width="12"
-                      height="12"
+                      width="15"
+                      height="15"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
-                      stroke-width="2"
+                      stroke-width="1.8"
                       stroke-linecap="round"
                       stroke-linejoin="round"
                     >
-                      <circle cx="11" cy="11" r="8"></circle>
-                      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                      <line x1="11" y1="8" x2="11" y2="14"></line>
-                      <line x1="8" y1="11" x2="14" y2="11"></line>
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path
+                        d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+                      ></path>
                     </svg>
-                  </span>
+                  </button>
                 </div>
-                <div class="receipt-preview-info">
-                  <span class="receipt-preview-title" data-i18n="receipt_attached"
-                    >已附凭证图片</span
-                  >
-                  <span
-                    id="projectReceiptPreviewMeta"
-                    class="receipt-preview-meta"
-                    >WebP · 0 KB</span
-                  >
-                </div>
-                <button
-                  type="button"
-                  id="removeProjectReceiptBtn"
-                  class="btn-receipt-remove"
-                  aria-label="Remove receipt photo"
-                >
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path
-                      d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
-                    ></path>
-                  </svg>
-                </button>
+                <div id="projectReceiptThumbStrip" class="receipt-thumb-strip"></div>
+                <img
+                  id="projectReceiptPreviewImg"
+                  src=""
+                  alt="Receipt Preview"
+                  class="hidden"
+                />
               </div>
 
               <div class="project-entry-form-actions">
@@ -3992,6 +4111,25 @@
             </div>
           </div>
           <div id="receiptLightboxFrame" class="receipt-lightbox-frame">
+            <button
+              type="button"
+              id="prevReceiptLightboxBtn"
+              class="receipt-lightbox-nav-btn receipt-lightbox-prev hidden"
+              aria-label="Previous image"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
             <img
               id="receiptLightboxImg"
               src=""
@@ -3999,6 +4137,29 @@
               class="receipt-lightbox-img"
               draggable="false"
             />
+            <button
+              type="button"
+              id="nextReceiptLightboxBtn"
+              class="receipt-lightbox-nav-btn receipt-lightbox-next hidden"
+              aria-label="Next image"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </button>
+            <span
+              id="receiptLightboxCounter"
+              class="receipt-lightbox-counter hidden"
+            >1 / 1</span>
           </div>
         </div>
       </div>
@@ -4075,6 +4236,113 @@
             </div>
           </div>
 
+          <!-- Dual Mode Switch: Regular Accumulation (Default) vs Installment Payoff -->
+          <div class="create-field-group">
+            <label class="field-label" data-i18n="recurring_mode_label">模式</label>
+            <div class="recurring-mode-toggle" id="recurringModeToggle">
+              <button
+                type="button"
+                class="recurring-mode-btn active"
+                data-recurring-mode="regular"
+                data-i18n="recurring_mode_regular"
+              >
+                常规周期累积
+              </button>
+              <button
+                type="button"
+                class="recurring-mode-btn"
+                data-recurring-mode="installment"
+                data-i18n="recurring_mode_installment"
+              >
+                分期还清模式
+              </button>
+            </div>
+          </div>
+
+          <!-- Installment Target Total & Duration in Months (Only shown in Installment mode) -->
+          <div id="recurringTargetTotalRow" class="create-field-group hidden">
+            <div class="create-meta-grid">
+              <div class="create-field-group">
+                <label
+                  for="recurringTargetTotalInput"
+                  class="field-label"
+                  data-i18n="recurring_target_total_label"
+                >
+                  分期总目标金额
+                </label>
+                <input
+                  type="number"
+                  id="recurringTargetTotalInput"
+                  class="clean-form-input"
+                  step="0.01"
+                  min="0"
+                  placeholder="例如：1440.00"
+                />
+              </div>
+              <div class="create-field-group">
+                <label
+                  for="recurringTotalMonthsInput"
+                  class="field-label"
+                  data-i18n="recurring_total_months_label"
+                >
+                  分期时长（月）
+                </label>
+                <input
+                  type="number"
+                  id="recurringTotalMonthsInput"
+                  class="clean-form-input"
+                  step="1"
+                  min="1"
+                  max="360"
+                  placeholder="例如：12"
+                />
+              </div>
+            </div>
+            <div class="installment-month-presets" id="recurringMonthPresets">
+              <button type="button" class="installment-month-chip" data-months="6">6 个月</button>
+              <button type="button" class="installment-month-chip" data-months="12">12 个月</button>
+              <button type="button" class="installment-month-chip" data-months="24">24 个月</button>
+              <button type="button" class="installment-month-chip" data-months="36">36 个月</button>
+              <button type="button" class="installment-month-chip" data-months="custom" data-i18n="recurring_months_custom">自定义</button>
+            </div>
+          </div>
+
+          <!-- Universal Quick-Log Preset (Optional for both Regular & Installment modes) -->
+          <div class="create-meta-grid">
+            <div class="create-field-group">
+              <label
+                for="recurringDefaultAmountInput"
+                class="field-label"
+                data-i18n="recurring_default_amount_label"
+              >
+                预设月供金额（选填）
+              </label>
+              <input
+                type="number"
+                id="recurringDefaultAmountInput"
+                class="clean-form-input"
+                step="0.01"
+                min="0"
+                placeholder="例如：120.00"
+              />
+            </div>
+            <div class="create-field-group">
+              <label
+                for="recurringDefaultAccountSelect"
+                class="field-label"
+                data-i18n="recurring_default_account_label"
+              >
+                默认扣款账户
+              </label>
+              <select id="recurringDefaultAccountSelect" class="clean-form-input">
+                <option value="Cash" data-i18n="account_cash">Cash</option>
+                <option value="eWallet" data-i18n="account_ewallet">eWallet</option>
+                <option value="Bank Card" data-i18n="account_bank">Bank Card</option>
+                <option value="Credit Card" data-i18n="account_credit">Credit Card</option>
+              </select>
+            </div>
+          </div>
+
           <!-- Bound Expense Category Grid (Fixed for this recurring item) -->
           <div class="category-picker-section">
             <label class="field-label" data-i18n="col_category">Category</label>
@@ -4124,6 +4392,228 @@
       </div>
     </div>
 
+    <!-- JSON Backup Export Scope Modal -->
+    <div id="jsonExportModal" class="modal-overlay hidden" aria-hidden="true">
+      <div
+        class="modal-card json-import-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="jsonExportModalTitle"
+      >
+        <div class="modal-header">
+          <div>
+            <h3 id="jsonExportModalTitle" data-i18n="json_export_modal_title">
+              Export JSON Backup
+            </h3>
+            <p class="modal-subtext" data-i18n="json_export_modal_sub">
+              Choose the time range to back up
+            </p>
+          </div>
+          <button
+            type="button"
+            id="closeJsonExportModalBtn"
+            class="btn-close-modal"
+            aria-label="Close"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div class="json-import-body">
+          <div class="json-import-mode-group">
+            <label class="json-mode-option">
+              <input
+                type="radio"
+                name="jsonExportScope"
+                value="all"
+                checked
+              />
+              <div class="json-mode-copy">
+                <strong data-i18n="json_export_scope_all_title">All History (Recommended)</strong>
+                <span data-i18n="json_export_scope_all_desc">Full vault snapshot for complete recovery and device transfer</span>
+              </div>
+            </label>
+
+            <label class="json-mode-option">
+              <input
+                type="radio"
+                name="jsonExportScope"
+                value="year"
+              />
+              <div class="json-mode-copy json-mode-copy-full">
+                <div class="json-scope-inline-row">
+                  <strong data-i18n="json_export_scope_year_title">By Year</strong>
+                  <select id="jsonExportYearSelect" class="json-scope-select"></select>
+                </div>
+                <span data-i18n="json_export_scope_year_desc">Export only records and items within the selected year</span>
+              </div>
+            </label>
+
+            <label class="json-mode-option">
+              <input
+                type="radio"
+                name="jsonExportScope"
+                value="month"
+              />
+              <div class="json-mode-copy json-mode-copy-full">
+                <div class="json-scope-inline-row">
+                  <strong data-i18n="json_export_scope_month_title">Current Selected Month</strong>
+                  <span id="jsonExportMonthBadge" class="json-scope-badge">2026-12</span>
+                </div>
+                <span data-i18n="json_export_scope_month_desc">Export only data belonging to the active month</span>
+              </div>
+            </label>
+          </div>
+
+          <div id="jsonExportPreviewBar" class="json-export-preview-bar"></div>
+
+          <div class="json-import-actions">
+            <button
+              type="button"
+              id="cancelJsonExportBtn"
+              class="btn-settings-outline"
+              data-i18n="cancel"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              id="confirmJsonExportBtn"
+              class="btn-submit"
+              data-i18n="json_backup_export_btn"
+            >
+              Export JSON
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- JSON Backup Import Confirmation Modal -->
+    <div id="jsonImportModal" class="modal-overlay hidden" aria-hidden="true">
+      <div
+        class="modal-card json-import-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="jsonImportModalTitle"
+      >
+        <div class="modal-header">
+          <div>
+            <h3 id="jsonImportModalTitle" data-i18n="json_import_modal_title">
+              Confirm JSON Backup Restore
+            </h3>
+            <p
+              id="jsonImportMetaInfo"
+              class="modal-subtext"
+            ></p>
+          </div>
+          <button
+            type="button"
+            id="closeJsonImportModalBtn"
+            class="btn-close-modal"
+            aria-label="Close"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div class="json-import-body">
+          <div class="json-import-summary-grid" id="jsonImportSummaryGrid">
+            <div class="json-summary-cell">
+              <span class="json-summary-label" data-i18n="json_summary_records">Records</span>
+              <strong id="jsonSumRecords" class="json-summary-val">0</strong>
+            </div>
+            <div class="json-summary-cell">
+              <span class="json-summary-label" data-i18n="json_summary_budgets">Budgets</span>
+              <strong id="jsonSumBudgets" class="json-summary-val">0</strong>
+            </div>
+            <div class="json-summary-cell">
+              <span class="json-summary-label" data-i18n="json_summary_topups">Budget Top-ups</span>
+              <strong id="jsonSumTopUps" class="json-summary-val">0</strong>
+            </div>
+            <div class="json-summary-cell">
+              <span class="json-summary-label" data-i18n="json_summary_projects">Sinking Funds</span>
+              <strong id="jsonSumProjects" class="json-summary-val">0</strong>
+            </div>
+            <div class="json-summary-cell">
+              <span class="json-summary-label" data-i18n="json_summary_recurring">Recurring</span>
+              <strong id="jsonSumRecurring" class="json-summary-val">0</strong>
+            </div>
+            <div class="json-summary-cell">
+              <span class="json-summary-label" data-i18n="json_summary_claims">Split Claims</span>
+              <strong id="jsonSumClaims" class="json-summary-val">0</strong>
+            </div>
+          </div>
+
+          <div class="json-import-mode-group">
+            <label class="json-mode-option">
+              <input
+                type="radio"
+                name="jsonImportMode"
+                value="merge"
+                checked
+              />
+              <div class="json-mode-copy">
+                <strong data-i18n="json_mode_merge_title">Safe Merge (Recommended)</strong>
+                <span data-i18n="json_mode_merge_desc">Keep existing local entries and fill in missing items from backup</span>
+              </div>
+            </label>
+            <label
+              id="jsonOverwriteOptionLabel"
+              class="json-mode-option json-mode-option-danger"
+            >
+              <input
+                type="radio"
+                name="jsonImportMode"
+                value="overwrite"
+              />
+              <div class="json-mode-copy">
+                <strong data-i18n="json_mode_overwrite_title">Full Overwrite</strong>
+                <span data-i18n="json_mode_overwrite_desc">Replace local data with this backup (auto-saves a local rollback snapshot first)</span>
+              </div>
+            </label>
+          </div>
+
+          <div
+            id="jsonPartialScopeHint"
+            class="json-partial-scope-hint hidden"
+            data-i18n="json_partial_scope_lock_hint"
+          >
+            Partial-range backups only allow Safe Merge to protect data from other periods.
+          </div>
+
+          <label
+            id="jsonOverwriteConfirmRow"
+            class="json-overwrite-confirm hidden"
+          >
+            <input type="checkbox" id="jsonOverwriteConfirmCheck" />
+            <span data-i18n="json_overwrite_confirm_text">
+              I understand this will replace my current local data with the backup file
+            </span>
+          </label>
+
+          <div class="json-import-actions">
+            <button
+              type="button"
+              id="cancelJsonImportBtn"
+              class="btn-settings-outline"
+              data-i18n="cancel"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              id="confirmJsonImportBtn"
+              class="btn-submit"
+              data-i18n="json_import_confirm_btn"
+            >
+              Restore Now
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <script src="/vendor/jszip.min.js"></script>
     <script src="i18n.js"></script>
     <script src="js/core.js"></script>
@@ -4134,6 +4624,7 @@
     <script src="js/records.js"></script>
     <script src="js/analytics.js"></script>
     <script src="js/settings.js"></script>
+    <script src="js/backup.js"></script>
     <script src="js/projects.js"></script>
     <script src="js/recurring.js"></script>
     <script src="js/claims.js"></script>

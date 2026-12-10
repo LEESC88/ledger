@@ -263,6 +263,51 @@ async function init() {
 
   // 11. Export Data (Excel / CSV) & Retention Modal
   elements.exportCsvBtn?.addEventListener('click', openExportFormatModal);
+  if (typeof initJsonBackupHandlers === 'function') {
+    initJsonBackupHandlers();
+  }
+  if (typeof initAmountCalcBars === 'function') {
+    initAmountCalcBars();
+  }
+
+  // Phase 4: Collapsible Ledger Filter Funnel & Create Modal More Options
+  document
+    .getElementById('toggleLedgerFilterBtn')
+    ?.addEventListener('click', () => {
+      triggerHaptic(8);
+      if (typeof toggleLedgerFilterBar === 'function') toggleLedgerFilterBar();
+    });
+  document
+    .getElementById('toggleEntryMoreOptionsBtn')
+    ?.addEventListener('click', () => {
+      triggerHaptic(8);
+      const body = document.getElementById('entryMoreOptionsBody');
+      const nextOpen = body ? body.classList.contains('hidden') : true;
+      if (typeof setEntryMoreOptionsExpanded === 'function') {
+        setEntryMoreOptionsExpanded(nextOpen);
+      }
+    });
+  [
+    elements.searchInput,
+    elements.accountFilterSelect,
+    elements.categoryFilterSelect,
+  ].forEach((el) => {
+    el?.addEventListener('input', () => {
+      if (typeof updateLedgerFilterActiveDot === 'function') {
+        updateLedgerFilterActiveDot();
+      }
+    });
+    el?.addEventListener('change', () => {
+      if (typeof updateLedgerFilterActiveDot === 'function') {
+        updateLedgerFilterActiveDot();
+      }
+    });
+  });
+  elements.clearSearchBtn?.addEventListener('click', () => {
+    if (typeof updateLedgerFilterActiveDot === 'function') {
+      setTimeout(updateLedgerFilterActiveDot, 0);
+    }
+  });
   elements.closeExportFormatModalBtn?.addEventListener('click', () =>
     closeExportFormatModal(false),
   );

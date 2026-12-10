@@ -50,12 +50,12 @@ function normalizeProjectAmounts(snapshot) {
 }
 
 async function runWithImageColumnFallback(primaryOp, fallbackOp) {
-  let { error } = await primaryOp();
+  let { data, error } = await primaryOp();
   if (error && error.message?.includes('image_')) {
-    ({ error } = await fallbackOp());
+    ({ data, error } = await fallbackOp());
   }
   if (error) throw new Error(error.message);
-  return true;
+  return data ?? true;
 }
 
 /**
@@ -368,7 +368,8 @@ const LocalApiAdapter = {
         : errorData.message || 'Transaction failed';
       throw new Error(msg);
     }
-    return true;
+    const created = await res.json().catch(() => null);
+    return created ?? true;
   },
 
   async updateRecord(id, updatedPayload) {
@@ -626,6 +627,144 @@ const LedgerStore = {
         localStorage.removeItem(dirtyKey);
       }
       return true;
+    },
+  },
+
+  backup: {
+    async syncSnapshot(data, mode = 'merge') {
+      const userId = state.user?.id;
+      if (!userId || !supabaseClient || navigator.onLine === false) {
+        return { synced: false, reason: 'offline-or-guest' };
+      }
+
+      const records = Array.isArray(data?.records) ? data.records : [];
+      const budgets = data?.budgets && typeof data.budgets === 'object' ? data.budgets : {};
+      const projects = Array.isArray(data?.projects) ? data.projects : [];
+      const claims = Array.isArray(data?.claims) ? data.claims : [];
+
+      const BATCH_SIZE = 50;
+      const syncedRecordIds = new Set();
+
+      // 1. Batch upsert records (never delete-before-insert so network drops cannot wipe cloud data)
+      for (let i = 0; i < records.length; i += BATCH_SIZE) {
+        const chunk = records.slice(i, i + BATCH_SIZE);
+        const rowsWithImg = chunk
+          .filter((r) => r && r.id && !String(r.id).startsWith('draft-'))
+          .map((r) => {
+            syncedRecordIds.add(String(r.id));
+            return {
+              id: r.id,
+              user_id: userId,
+              type: r.type || 'expense',
+              amount: Number(r.amount) || 0,
+              category: r.category || 'Other Expense',
+              account_name: r.account_name || 'Cash',
+              date: r.date || getLocalDateString(),
+              note: r.note || null,
+              image_url:
+                typeof window.LedgerDomain?.stripInlineDataImages === 'function'
+                  ? window.LedgerDomain.stripInlineDataImages(r.image_url)
+                  : r.image_url && !String(r.image_url).includes('data:image/')
+                    ? r.image_url
+                    : null,
+              image_size_kb: Number(r.image_size_kb) || 0,
+              image_archived: Boolean(r.image_archived),
+            };
+          });
+
+        if (rowsWithImg.length > 0) {
+          const rowsBase = rowsWithImg.map(
+            ({ image_url: _u, image_size_kb: _s, image_archived: _a, ...rest }) => rest,
+          );
+          try {
+            await runWithImageColumnFallback(
+              () => supabaseClient.from('records').upsert(rowsWithImg),
+              () => supabaseClient.from('records').upsert(rowsBase),
+            );
+          } catch (err) {
+            console.warn('Batch record backup sync warning:', err);
+          }
+        }
+      }
+
+      // 2. Upsert monthly budgets
+      const syncedBudgetMonths = new Set();
+      for (const [month, amount] of Object.entries(budgets)) {
+        const numeric = Number(amount);
+        if (!Number.isNaN(numeric) && numeric >= 0) {
+          syncedBudgetMonths.add(String(month));
+          try {
+            await LedgerStore.budgets.set(month, numeric);
+          } catch (err) {
+            console.warn('Budget backup sync warning:', month, err);
+          }
+        }
+      }
+
+      // 3. Upsert projects & claims
+      const syncedProjectIds = new Set();
+      for (const p of projects) {
+        if (p && p.id) {
+          syncedProjectIds.add(String(p.id));
+          await LedgerStore.projects.upsert(p, {}, { enqueueOnFailure: true });
+        }
+      }
+      const syncedClaimIds = new Set();
+      for (const c of claims) {
+        if (c && c.id) {
+          syncedClaimIds.add(String(c.id));
+          await LedgerStore.claims.upsert(c, { enqueueOnFailure: true });
+        }
+      }
+
+      // 4. In overwrite mode, prune stale cloud records, budgets, projects & claims not in restored snapshot
+      if (mode === 'overwrite') {
+        const pruneByIdTable = async (tableName, keptSet) => {
+          try {
+            const { data: existingRows } = await supabaseClient
+              .from(tableName)
+              .select('id')
+              .eq('user_id', userId);
+            const staleIds = (existingRows || [])
+              .map((row) => String(row.id))
+              .filter((id) => !keptSet.has(id));
+            for (let i = 0; i < staleIds.length; i += BATCH_SIZE) {
+              await supabaseClient
+                .from(tableName)
+                .delete()
+                .eq('user_id', userId)
+                .in('id', staleIds.slice(i, i + BATCH_SIZE));
+            }
+          } catch (err) {
+            console.warn(`Overwrite cloud ${tableName} prune warning:`, err);
+          }
+        };
+
+        await pruneByIdTable('records', syncedRecordIds);
+        await pruneByIdTable('projects', syncedProjectIds);
+        await pruneByIdTable('claims', syncedClaimIds);
+
+        try {
+          const { data: existingBudgets } = await supabaseClient
+            .from('budgets')
+            .select('month')
+            .eq('user_id', userId);
+          const staleMonths = (existingBudgets || [])
+            .map((row) => String(row.month))
+            .filter((m) => m !== 'default' && !syncedBudgetMonths.has(m));
+          for (let i = 0; i < staleMonths.length; i += BATCH_SIZE) {
+            await supabaseClient
+              .from('budgets')
+              .delete()
+              .eq('user_id', userId)
+              .in('month', staleMonths.slice(i, i + BATCH_SIZE));
+          }
+        } catch (err) {
+          console.warn('Overwrite cloud budgets prune warning:', err);
+        }
+      }
+
+      return { synced: true };
     },
   },
 };

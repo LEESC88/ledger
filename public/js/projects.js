@@ -48,6 +48,17 @@ function addDeletedId(storageKey, id) {
   } catch (e) {}
 }
 
+function removeDeletedId(storageKey, id) {
+  if (!id) return;
+  try {
+    const set = getDeletedIdsSet(storageKey);
+    if (set.delete(String(id))) {
+      localStorage.setItem(storageKey, JSON.stringify(Array.from(set)));
+    }
+  } catch (e) {}
+}
+window.removeDeletedId = removeDeletedId;
+
 function loadProjects() {
   try {
     const raw = localStorage.getItem(getProjectsStorageKey());
@@ -75,6 +86,7 @@ function normalizeProjectEntries(rawEntries) {
     .filter((item) => item && item.id)
     .map((item) => ({
       id: String(item.id),
+      record_id: item.record_id ? String(item.record_id) : '',
       title: String(item.title || '').trim(),
       category: item.category || 'Other Expense',
       account_name: item.account_name || item.accountName || 'Cash',
@@ -132,9 +144,11 @@ function saveProjects(projects, syncCloudMeta = true) {
         entries: (p.entries || []).map((e) => ({
           ...e,
           image_url:
-            e.image_url && !String(e.image_url).startsWith('data:image/')
-              ? e.image_url
-              : null,
+            typeof window.LedgerDomain?.stripInlineDataImages === 'function'
+              ? window.LedgerDomain.stripInlineDataImages(e.image_url)
+              : e.image_url && !String(e.image_url).includes('data:image/')
+                ? e.image_url
+                : null,
         })),
         created_at: p.created_at,
       })),
@@ -182,10 +196,16 @@ function renderRecordSourceBadgeHtml(record) {
   if (record.project_title) {
     return `<span class="badge-source-fund">${SVG_ICONS.target} ${escapeHtml(record.project_title)}</span> `;
   }
-  if (note.includes('[🎯') || note.includes('[专款:')) {
-    const m = note.match(/\[(?:🎯|专款:)\s*([^\]]+)\]/);
+  if (
+    note.includes('[🎯') ||
+    note.includes('[专款:') ||
+    note.includes('[专款 · ') ||
+    note.includes('[专款·') ||
+    note.includes('[Fund · ')
+  ) {
+    const m = note.match(/\[(?:🎯|专款:|专款\s*·\s*|Fund\s*·\s*)\s*([^\]]+)\]/);
     if (m)
-      return `<span class="badge-source-fund">${SVG_ICONS.target} ${escapeHtml(m[1])}</span> `;
+      return `<span class="badge-source-fund">${SVG_ICONS.target} ${escapeHtml(m[1].trim())}</span> `;
   }
   if (
     note.includes('[👥') ||
@@ -203,9 +223,319 @@ function formatRecordCleanNote(note) {
   if (!note) return '—';
   // Strip out bracket tags for cleaner secondary subtitle
   return (
-    note.replace(/\[(?:🎯|👥|专款:|AA分摊:|代垫:)[^\]]+\]/g, '').trim() || '—'
+    note
+      .replace(/\[(?:🎯|👥|专款:|专款\s*·\s*|Fund\s*·\s*|AA分摊:|代垫:)[^\]]+\]/g, '')
+      .trim() || '—'
   );
 }
+
+function buildProjectLedgerNote(fundTitle, entryTitle) {
+  if (typeof window.LedgerDomain?.formatProjectNotePrefix === 'function') {
+    const formatted = window.LedgerDomain.formatProjectNotePrefix(
+      fundTitle,
+      entryTitle,
+    );
+    if (formatted) return formatted;
+  }
+  const cleanFund = String(fundTitle || '').trim();
+  const cleanEntry = String(entryTitle || '').trim();
+  if (!cleanFund) return cleanEntry;
+  const tag = `[专款 · ${cleanFund}]`;
+  return cleanEntry ? `${tag} ${cleanEntry}` : tag;
+}
+window.buildProjectLedgerNote = buildProjectLedgerNote;
+
+function setLiveProjectEntryRecordId(fundId, entryId, recordId) {
+  if (!fundId || !entryId || !recordId) return;
+  const liveFund = (state.projects || []).find(
+    (p) => String(p.id) === String(fundId),
+  );
+  if (!liveFund) return;
+  const liveEntries = normalizeProjectEntries(liveFund.entries);
+  const target = liveEntries.find((e) => String(e.id) === String(entryId));
+  if (!target) return;
+  target.record_id = String(recordId);
+  liveFund.entries = liveEntries;
+  saveProjects(state.projects);
+  if (typeof syncProjectChangeToCloud === 'function') {
+    syncProjectChangeToCloud(liveFund).catch(() => {});
+  }
+}
+
+function findLinkedLedgerRecord(fund, entry) {
+  const records = Array.isArray(state.records) ? state.records : [];
+  if (entry?.record_id) {
+    const byId = records.find((r) => String(r.id) === String(entry.record_id));
+    if (byId) return byId;
+  }
+  const ledgerNote = buildProjectLedgerNote(fund?.title, entry?.title);
+  const cleanFundTitle = String(fund?.title || '').trim();
+  const tagPrefixes = cleanFundTitle
+    ? [
+        `[专款 · ${cleanFundTitle}]`,
+        `[专款·${cleanFundTitle}]`,
+        `[专款:${cleanFundTitle}]`,
+        `[Fund · ${cleanFundTitle}]`,
+      ]
+    : [];
+  const normDate = (val) =>
+    typeof normalizeRecordDateYMD === 'function'
+      ? normalizeRecordDateYMD(val) || String(val || '').slice(0, 10)
+      : String(val || '').slice(0, 10);
+  const entryDate = normDate(entry?.date);
+  const entryAmt = Number(entry?.amount) || 0;
+  return (
+    records.find((r) => {
+      if (!r || r.type === 'income') return false;
+      const rDate = normDate(r.date);
+      const rAmt = Math.abs(Number(r.amount) || 0);
+      if (rDate !== entryDate || Math.abs(rAmt - entryAmt) >= 0.001) return false;
+      const rNote = String(r.note || '').trim();
+      return (
+        rNote === ledgerNote ||
+        tagPrefixes.some((prefix) => rNote.startsWith(prefix))
+      );
+    }) || null
+  );
+}
+
+function updateCachedRecordsAfterProjectSync() {
+  const userKey = state.user?.id || 'guest';
+  try {
+    const serverOnly = (state.records || []).filter((r) => !r.isDraft);
+    localStorage.setItem(
+      `ledger_cached_records_${userKey}`,
+      JSON.stringify(serverOnly),
+    );
+  } catch (e) {}
+}
+
+async function syncProjectEntryToLedger(fund, entry, action = 'create') {
+  if (!fund || !entry) return;
+  const ledgerNote = buildProjectLedgerNote(fund.title, entry.title);
+
+  if (action === 'create') {
+    const payload = {
+      type: 'expense',
+      amount: Number(entry.amount) || 0,
+      category: entry.category || 'Other Expense',
+      account_name: entry.account_name || 'Cash',
+      date: entry.date || getLocalDateString(),
+      note: ledgerNote,
+      image_url: entry.image_url || null,
+      image_size_kb: entry.image_size_kb || 0,
+    };
+    try {
+      if (!navigator.onLine) {
+        const draft = saveOfflineRecord(payload);
+        if (draft?.id) {
+          entry.record_id = String(draft.id);
+          setLiveProjectEntryRecordId(fund.id, entry.id, draft.id);
+        }
+        return;
+      }
+      const created = await LedgerStore.records.create(payload);
+      const createdId =
+        created?.id || created?.data?.id || `temp-proj-${Date.now()}`;
+      entry.record_id = String(createdId);
+      const optimistic = {
+        id: entry.record_id,
+        ...payload,
+        project_id: fund.id,
+      };
+      state.records = [optimistic, ...(state.records || [])];
+      updateCachedRecordsAfterProjectSync();
+      setLiveProjectEntryRecordId(fund.id, entry.id, entry.record_id);
+      if (typeof renderTable === 'function') renderTable();
+      if (typeof calculateLocalSummaryMetrics === 'function') {
+        calculateLocalSummaryMetrics();
+      }
+      if (typeof loadAccounts === 'function') loadAccounts();
+      if (typeof renderBudgetTracker === 'function') renderBudgetTracker();
+      if (typeof renderStreakAndBadges === 'function') renderStreakAndBadges();
+
+      if (String(createdId).startsWith('temp-proj-')) {
+        await Promise.all([loadRecords(), loadSummary()]);
+        const matched = (state.records || []).find(
+          (r) =>
+            !String(r.id).startsWith('temp-') &&
+            String(r.date || '').slice(0, 10) === String(payload.date).slice(0, 10) &&
+            Math.abs(Number(r.amount) - Number(payload.amount)) < 0.001 &&
+            String(r.note || '').trim() === ledgerNote,
+        );
+        if (matched?.id) {
+          entry.record_id = String(matched.id);
+          setLiveProjectEntryRecordId(fund.id, entry.id, matched.id);
+        }
+      }
+    } catch (err) {
+      if (!navigator.onLine || err?.name === 'TypeError' || err?.message?.includes('fetch')) {
+        const draft = saveOfflineRecord(payload);
+        if (draft?.id) {
+          entry.record_id = String(draft.id);
+          setLiveProjectEntryRecordId(fund.id, entry.id, draft.id);
+        }
+      } else {
+        console.warn('syncProjectEntryToLedger create warning:', err);
+      }
+    }
+    return;
+  }
+
+  if (action === 'update') {
+    const rec = findLinkedLedgerRecord(fund, entry);
+    const targetId = rec?.id || entry.record_id;
+    if (!targetId) return;
+    const updatedPayload = {
+      type: 'expense',
+      amount: Number(entry.amount) || 0,
+      category: entry.category || 'Other Expense',
+      account_name: entry.account_name || 'Cash',
+      date: entry.date || getLocalDateString(),
+      note: ledgerNote,
+      image_url: entry.image_url || null,
+      image_size_kb: entry.image_size_kb || 0,
+    };
+    if (rec) {
+      Object.assign(rec, updatedPayload);
+      updateCachedRecordsAfterProjectSync();
+    }
+    if (!entry.record_id) {
+      setLiveProjectEntryRecordId(fund.id, entry.id, targetId);
+    }
+    try {
+      if (!String(targetId).startsWith('draft-')) {
+        await LedgerStore.records.update(targetId, updatedPayload, false);
+      }
+    } catch (err) {
+      console.warn('syncProjectEntryToLedger update warning:', err);
+    }
+    if (typeof renderTable === 'function') renderTable();
+    if (typeof calculateLocalSummaryMetrics === 'function') {
+      calculateLocalSummaryMetrics();
+    }
+    if (typeof loadAccounts === 'function') loadAccounts();
+    if (typeof renderBudgetTracker === 'function') renderBudgetTracker();
+    return;
+  }
+
+  if (action === 'delete') {
+    let rec = findLinkedLedgerRecord(fund, entry);
+    if (!rec && navigator.onLine && typeof loadRecords === 'function') {
+      await loadRecords();
+      rec = findLinkedLedgerRecord(fund, entry);
+    }
+    const targetId = String(rec?.id || entry.record_id || '');
+    if (!targetId) return;
+    state.records = (state.records || []).filter(
+      (r) => String(r.id) !== targetId,
+    );
+    updateCachedRecordsAfterProjectSync();
+    try {
+      if (targetId.startsWith('draft-')) {
+        const queue = getOfflineQueue().filter((q) => String(q.id) !== targetId);
+        saveOfflineQueue(queue);
+      } else if (!targetId.startsWith('temp-')) {
+        await LedgerStore.records.remove(targetId);
+      }
+    } catch (err) {
+      console.warn('syncProjectEntryToLedger delete warning:', err);
+    }
+    if (typeof renderTable === 'function') renderTable();
+    if (typeof calculateLocalSummaryMetrics === 'function') {
+      calculateLocalSummaryMetrics();
+    }
+    if (typeof loadAccounts === 'function') loadAccounts();
+    if (typeof renderBudgetTracker === 'function') renderBudgetTracker();
+    if (navigator.onLine && typeof loadSummary === 'function') {
+      loadSummary().catch(() => {});
+    }
+  }
+}
+window.syncProjectEntryToLedger = syncProjectEntryToLedger;
+
+window.syncLedgerRecordToProject = function (
+  record,
+  action = 'update',
+  options = {},
+) {
+  const { skipCloudSync = false } = options || {};
+  if (!record || !record.id) return null;
+  const recId = String(record.id);
+  const projects = state.projects || [];
+  let matchedFund = null;
+  let matchedIdx = -1;
+
+  for (const fund of projects) {
+    const entries = normalizeProjectEntries(fund.entries);
+    const idx = entries.findIndex((e) => e.record_id && String(e.record_id) === recId);
+    if (idx !== -1) {
+      matchedFund = fund;
+      matchedIdx = idx;
+      break;
+    }
+  }
+
+  // Fallback match by [专款 · 项目名] tag + date + amount if record_id was not yet persisted
+  if (!matchedFund) {
+    const noteStr = String(record.note || '').trim();
+    const tagMatch = noteStr.match(/^\[(?:专款\s*·\s*|Fund\s*·\s*)([^\]]+)\]/);
+    if (tagMatch) {
+      const targetFundTitle = tagMatch[1].trim();
+      const recDate = String(record.date || '').slice(0, 10);
+      const recAmt = Math.abs(Number(record.amount) || 0);
+      for (const fund of projects) {
+        if (String(fund.title || '').trim() !== targetFundTitle) continue;
+        const entries = normalizeProjectEntries(fund.entries);
+        const idx = entries.findIndex(
+          (e) =>
+            String(e.date || '').slice(0, 10) === recDate &&
+            Math.abs((Number(e.amount) || 0) - recAmt) < 0.001,
+        );
+        if (idx !== -1) {
+          matchedFund = fund;
+          matchedIdx = idx;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!matchedFund || matchedIdx === -1) return null;
+  const entries = normalizeProjectEntries(matchedFund.entries);
+  if (action === 'delete') {
+    entries.splice(matchedIdx, 1);
+  } else {
+    const cleanTitle = formatRecordCleanNote(record.note);
+    entries[matchedIdx] = {
+      ...entries[matchedIdx],
+      title: cleanTitle === '—' ? '' : cleanTitle,
+      category: record.category || entries[matchedIdx].category,
+      account_name: record.account_name || entries[matchedIdx].account_name,
+      amount: Number((parseFloat(record.amount) || 0).toFixed(2)),
+      date: record.date || entries[matchedIdx].date,
+      image_url: record.image_url !== undefined ? record.image_url : entries[matchedIdx].image_url,
+      image_size_kb:
+        record.image_size_kb !== undefined
+          ? record.image_size_kb
+          : entries[matchedIdx].image_size_kb,
+    };
+  }
+  matchedFund.entries = entries;
+  matchedFund.spent_amount = getProjectSpentAmount(matchedFund);
+  saveProjects(state.projects, !skipCloudSync);
+  renderSinkingFunds();
+  if (
+    state.activeProjectId &&
+    String(state.activeProjectId) === String(matchedFund.id)
+  ) {
+    renderProjectDetailModal();
+  }
+  if (!skipCloudSync) {
+    syncProjectChangeToCloud(matchedFund).catch(() => {});
+  }
+  return matchedFund;
+};
 
 function normalizeProjectItem(d) {
   if (!d || !d.id) return null;
@@ -914,6 +1244,7 @@ async function syncProjectChangeToCloud(fund, extraFields = {}, options = {}) {
   const { fromQueue = false, apiMethod = 'PATCH' } = options;
   const cleanEntries = normalizeProjectEntries(fund.entries).map((e) => ({
     id: e.id,
+    record_id: e.record_id || '',
     title: e.title || '',
     category: e.category || 'Other Expense',
     account_name: e.account_name || 'Cash',
@@ -994,48 +1325,56 @@ function closeProjectDetailModal(fromPopState = false) {
   popModalHistoryIfCleared(fromPopState === true);
 }
 
-function clearPendingProjectReceipt() {
+let projectReceiptStripCtrl = null;
+
+function getProjectReceiptStripCtrl() {
+  if (
+    !projectReceiptStripCtrl &&
+    typeof window.createReceiptStripController === 'function'
+  ) {
+    projectReceiptStripCtrl = window.createReceiptStripController({
+      itemsKey: 'pendingProjectReceiptItems',
+      dataUrlKey: 'pendingProjectReceiptDataUrl',
+      sizeKbKey: 'pendingProjectReceiptSizeKb',
+      stripId: 'projectReceiptThumbStrip',
+      addBtnId: 'projectReceiptStripAddBtn',
+      getPreviewImg: () => elements.projectReceiptPreviewImg,
+      getPreviewMeta: () => elements.projectReceiptPreviewMeta,
+      getDrawer: () => elements.projectReceiptPreviewDrawer,
+      getTriggerBtn: () => elements.triggerProjectReceiptBtn,
+      getFileInput: () => elements.projectReceiptFileInput,
+    });
+  }
+  return projectReceiptStripCtrl;
+}
+
+function syncPendingProjectReceiptFromItems() {
+  const ctrl = getProjectReceiptStripCtrl();
+  if (ctrl) {
+    ctrl.syncFromItems();
+    return;
+  }
   state.pendingProjectReceiptDataUrl = null;
   state.pendingProjectReceiptSizeKb = 0;
-  if (elements.projectReceiptFileInput) {
-    elements.projectReceiptFileInput.value = '';
+}
+
+function renderPendingProjectReceiptStrip() {
+  getProjectReceiptStripCtrl()?.renderStrip();
+}
+
+function clearPendingProjectReceipt() {
+  const ctrl = getProjectReceiptStripCtrl();
+  if (ctrl) {
+    ctrl.clear(false);
+    return;
   }
-  if (elements.projectReceiptPreviewImg) {
-    elements.projectReceiptPreviewImg.src = '';
-  }
-  elements.projectReceiptPreviewDrawer?.classList.add('hidden');
-  elements.triggerProjectReceiptBtn?.classList.remove('active');
+  state.pendingProjectReceiptItems = [];
+  state.pendingProjectReceiptDataUrl = null;
+  state.pendingProjectReceiptSizeKb = 0;
 }
 
 async function handleProjectReceiptFileSelected(e) {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  if (!file.type.startsWith('image/')) {
-    showToast(
-      state.lang === 'zh' ? '请选择有效的图片' : 'Please select a valid image',
-      true,
-    );
-    return;
-  }
-  try {
-    const { dataUrl, sizeKb, width, height } = await compressReceiptImage(file);
-    state.pendingProjectReceiptDataUrl = dataUrl;
-    state.pendingProjectReceiptSizeKb = sizeKb;
-    if (elements.projectReceiptPreviewImg) {
-      elements.projectReceiptPreviewImg.src = dataUrl;
-    }
-    if (elements.projectReceiptPreviewMeta) {
-      const formatLabel = dataUrl.startsWith('data:image/webp')
-        ? 'WebP'
-        : 'JPEG';
-      elements.projectReceiptPreviewMeta.textContent = `${formatLabel} · ${width}×${height} · ~${sizeKb} KB`;
-    }
-    elements.projectReceiptPreviewDrawer?.classList.remove('hidden');
-    elements.triggerProjectReceiptBtn?.classList.add('active');
-    triggerHaptic(10);
-  } catch (err) {
-    showToast(err.message || 'Image compression failed', true);
-  }
+  return getProjectReceiptStripCtrl()?.handleFilesSelected(e);
 }
 
 function openProjectEntryReceiptLightbox(entryId) {
@@ -1264,9 +1603,20 @@ function renderProjectDetailModal() {
         `
         : '';
 
-      const receiptBadgeHtml = entry.image_url
-        ? `<span class="badge-receipt-photo" onclick="event.stopPropagation(); openProjectEntryReceiptLightbox('${entry.id}')" title="${escapeHtml(t('view_receipt'))}">${SVG_ICONS.receipt}</span>`
-        : '';
+      const pImgCount =
+        entry.image_url && typeof parseReceiptImageUrls === 'function'
+          ? parseReceiptImageUrls(entry.image_url).length
+          : entry.image_url
+            ? 1
+            : 0;
+      const pCountHtml =
+        pImgCount > 1
+          ? `<span class="receipt-count-badge">×${pImgCount}</span>`
+          : '';
+      const receiptBadgeHtml =
+        pImgCount > 0
+          ? `<span class="badge-receipt-photo" onclick="event.stopPropagation(); openProjectEntryReceiptLightbox('${entry.id}')" title="${escapeHtml(t('view_receipt'))}">${SVG_ICONS.receipt}${pCountHtml}</span>`
+          : '';
 
       return `
         <div class="project-entry-item ${isEditing ? 'is-editing' : ''}">
@@ -1392,7 +1742,11 @@ async function saveProjectEntry(e) {
 
   const isZh = state.lang === 'zh';
   const title = (elements.projectEntryTitleInput?.value || '').trim();
-  const amount = parseFloat(elements.projectEntryAmountInput?.value) || 0;
+  const parsedAmt =
+    typeof window.parseAmountInputValue === 'function'
+      ? window.parseAmountInputValue(elements.projectEntryAmountInput?.value)
+      : parseFloat(elements.projectEntryAmountInput?.value);
+  const amount = Number.isFinite(parsedAmt) ? parsedAmt : 0;
   const date = elements.projectEntryDateInput?.value || getLocalDateString();
   const category = state.selectedProjectEntryCategory || 'Other Expense';
   const accountName = state.selectedProjectEntryAccount || 'Cash';
@@ -1419,16 +1773,19 @@ async function saveProjectEntry(e) {
     });
   }
 
-  let nextImageUrl = state.pendingProjectReceiptDataUrl || null;
+  const originalImageUrl = state.pendingProjectReceiptDataUrl || null;
+  let nextImageUrl = originalImageUrl;
   const nextImageSizeKb = state.pendingProjectReceiptSizeKb || 0;
-  if (
-    nextImageUrl &&
-    String(nextImageUrl).startsWith('data:image/') &&
-    typeof uploadReceiptToCloud === 'function'
-  ) {
-    nextImageUrl = await uploadReceiptToCloud(nextImageUrl);
+  const hasLocalProjectPhotos =
+    Boolean(originalImageUrl) &&
+    (typeof hasPendingDataImage === 'function'
+      ? hasPendingDataImage(originalImageUrl)
+      : String(originalImageUrl).includes('data:image/'));
+  if (hasLocalProjectPhotos && typeof uploadReceiptToCloud === 'function') {
+    nextImageUrl = await uploadReceiptToCloud(originalImageUrl);
   }
 
+  let savedEntry = null;
   if (state.editingProjectEntryId) {
     const idx = entries.findIndex(
       (item) => String(item.id) === String(state.editingProjectEntryId),
@@ -1440,7 +1797,19 @@ async function saveProjectEntry(e) {
         previousImageUrl !== nextImageUrl &&
         typeof deleteReceiptFromCloud === 'function'
       ) {
-        deleteReceiptFromCloud(previousImageUrl);
+        const prevUrls =
+          typeof parseReceiptImageUrls === 'function'
+            ? parseReceiptImageUrls(previousImageUrl)
+            : [previousImageUrl];
+        const nextSet = new Set(
+          typeof parseReceiptImageUrls === 'function'
+            ? parseReceiptImageUrls(nextImageUrl)
+            : nextImageUrl
+              ? [nextImageUrl]
+              : [],
+        );
+        const removed = prevUrls.filter((u) => !nextSet.has(u));
+        if (removed.length > 0) deleteReceiptFromCloud(removed).catch(() => {});
       }
       entries[idx] = {
         ...entries[idx],
@@ -1452,10 +1821,12 @@ async function saveProjectEntry(e) {
         image_url: nextImageUrl,
         image_size_kb: nextImageSizeKb,
       };
+      savedEntry = entries[idx];
     }
   } else {
-    entries.unshift({
+    savedEntry = {
       id: 'pentry_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      record_id: '',
       title,
       category,
       account_name: accountName,
@@ -1464,7 +1835,8 @@ async function saveProjectEntry(e) {
       image_url: nextImageUrl,
       image_size_kb: nextImageSizeKb,
       created_at: new Date().toISOString(),
-    });
+    };
+    entries.unshift(savedEntry);
   }
 
   fund.entries = entries;
@@ -1488,6 +1860,23 @@ async function saveProjectEntry(e) {
         ? '已记入专款'
         : 'Entry added to project',
   );
+  if (savedEntry) {
+    if (
+      savedEntry.image_url &&
+      typeof hasPendingDataImage === 'function' &&
+      hasPendingDataImage(savedEntry.image_url) &&
+      typeof enqueuePendingPhotoUpload === 'function'
+    ) {
+      enqueuePendingPhotoUpload({
+        entityType: 'project_entry',
+        entityId: savedEntry.id,
+        projectId: fund.id,
+        imageUrls: savedEntry.image_url,
+        imageSizeKb: savedEntry.image_size_kb || 0,
+      });
+    }
+    await syncProjectEntryToLedger(fund, savedEntry, wasEditing ? 'update' : 'create');
+  }
   await syncProjectChangeToCloud(fund);
 }
 
@@ -1518,18 +1907,21 @@ function editProjectEntry(entryId) {
   }
   clearPendingProjectReceipt();
   if (targetEntry.image_url) {
-    state.pendingProjectReceiptDataUrl = targetEntry.image_url;
-    state.pendingProjectReceiptSizeKb = targetEntry.image_size_kb || 0;
-    if (elements.projectReceiptPreviewImg) {
-      elements.projectReceiptPreviewImg.src = targetEntry.image_url;
+    const existingUrls =
+      typeof parseReceiptImageUrls === 'function'
+        ? parseReceiptImageUrls(targetEntry.image_url)
+        : [targetEntry.image_url];
+    if (existingUrls.length > 0) {
+      const perKb = targetEntry.image_size_kb
+        ? Math.round(targetEntry.image_size_kb / existingUrls.length)
+        : 0;
+      state.pendingProjectReceiptItems = existingUrls.map((url) => ({
+        url,
+        sizeKb: perKb,
+      }));
+      syncPendingProjectReceiptFromItems();
+      renderPendingProjectReceiptStrip();
     }
-    if (elements.projectReceiptPreviewMeta) {
-      elements.projectReceiptPreviewMeta.textContent = targetEntry.image_size_kb
-        ? `${targetEntry.image_size_kb} KB · WebP`
-        : t('receipt_attached');
-    }
-    elements.projectReceiptPreviewDrawer?.classList.remove('hidden');
-    elements.triggerProjectReceiptBtn?.classList.add('active');
   }
   if (elements.saveProjectEntryBtn) {
     elements.saveProjectEntryBtn.textContent = t('btn_save_project_entry');
@@ -1554,30 +1946,102 @@ async function deleteProjectEntry(entryId) {
   const removedEntry = currentEntries.find(
     (item) => String(item.id) === String(entryId),
   );
-  if (removedEntry?.image_url && typeof deleteReceiptFromCloud === 'function') {
-    deleteReceiptFromCloud(removedEntry.image_url);
+  if (!removedEntry) return;
+
+  const executeDelete = async () => {
+    const liveFund = getActiveDetailProject() || fund;
+    const prevProjectsSnapshot = JSON.stringify(state.projects || []);
+    const prevRecordsSnapshot = [...(state.records || [])];
+    const linkedRec = findLinkedLedgerRecord(liveFund, removedEntry);
+
+    const liveEntries = normalizeProjectEntries(liveFund.entries);
+    const entries = liveEntries.filter(
+      (item) => String(item.id) !== String(entryId),
+    );
+    liveFund.entries = entries;
+    liveFund.spent_amount = entries.reduce((sum, item) => sum + item.amount, 0);
+
+    if (
+      state.editingProjectEntryId &&
+      String(state.editingProjectEntryId) === String(entryId)
+    ) {
+      resetProjectEntryForm();
+    }
+
+    saveProjects(state.projects, false);
+    if (linkedRec?.id) {
+      state.records = (state.records || []).filter(
+        (r) => String(r.id) !== String(linkedRec.id),
+      );
+      updateCachedRecordsAfterProjectSync();
+      if (typeof renderTable === 'function') renderTable();
+      if (typeof calculateLocalSummaryMetrics === 'function') {
+        calculateLocalSummaryMetrics();
+      }
+    }
+    renderSinkingFunds();
+    renderBudgetTracker();
+    renderProjectDetailModal();
+    triggerHaptic(12);
+
+    const commitDelete = async () => {
+      if (removedEntry.image_url && typeof deleteReceiptFromCloud === 'function') {
+        deleteReceiptFromCloud(removedEntry.image_url).catch(() => {});
+      }
+      await syncProjectEntryToLedger(
+        liveFund,
+        linkedRec ? { ...removedEntry, record_id: linkedRec.id } : removedEntry,
+        'delete',
+      );
+      saveProjects(state.projects, true);
+      await syncProjectChangeToCloud(liveFund);
+    };
+
+    if (typeof window.scheduleUndoableDelete === 'function') {
+      window.scheduleUndoableDelete({
+        message: isZh ? '已删除该笔专款明细' : 'Project entry removed',
+        undoMessage: isZh ? '已撤销删除，专款明细已还原' : 'Project entry restored',
+        onUndo: () => {
+          try {
+            const restored = JSON.parse(prevProjectsSnapshot);
+            if (Array.isArray(restored)) saveProjects(restored, false);
+          } catch (e) {}
+          state.records = prevRecordsSnapshot;
+          updateCachedRecordsAfterProjectSync();
+          if (typeof renderTable === 'function') renderTable();
+          if (typeof calculateLocalSummaryMetrics === 'function') {
+            calculateLocalSummaryMetrics();
+          }
+          renderSinkingFunds();
+          renderBudgetTracker();
+          renderProjectDetailModal();
+        },
+        onCommit: commitDelete,
+      });
+      return;
+    }
+
+    showToast(isZh ? '已删除该笔专款明细' : 'Project entry removed');
+    await commitDelete();
+  };
+
+  if (typeof showConfirmModal === 'function') {
+    const sym = state.currency || 'RM';
+    const label = removedEntry.title || getCategoryDisplayLabel(removedEntry.category || 'Other Expense');
+    showConfirmModal({
+      title: isZh ? '确认删除该专款明细？' : 'Delete Project Entry?',
+      subtitle: `${label} · ${sym} ${formatNumber(removedEntry.amount)}`,
+      desc: isZh
+        ? '确定删除这条专款记录吗？将同步从日常明细移除并扣减专款已用金额。'
+        : 'Are you sure you want to delete this entry? It will also be removed from daily transactions.',
+      confirmText: isZh ? '确认删除' : 'Delete',
+      danger: true,
+      onConfirm: executeDelete,
+    });
+    return;
   }
-  const entries = currentEntries.filter(
-    (item) => String(item.id) !== String(entryId),
-  );
-  fund.entries = entries;
-  fund.spent_amount = entries.reduce((sum, item) => sum + item.amount, 0);
 
-  if (
-    state.editingProjectEntryId &&
-    String(state.editingProjectEntryId) === String(entryId)
-  ) {
-    resetProjectEntryForm();
-  }
-
-  saveProjects(state.projects);
-  renderSinkingFunds();
-  renderBudgetTracker();
-  renderProjectDetailModal();
-
-  triggerHaptic(12);
-  showToast(isZh ? '已删除该笔专款明细' : 'Project entry removed');
-  await syncProjectChangeToCloud(fund);
+  await executeDelete();
 }
 
 function completeProject(fundId) {
@@ -1697,7 +2161,9 @@ function deleteProject(fundId) {
     confirmText: isZh ? '确认删除' : 'Delete',
     danger: true,
     onConfirm: async () => {
-      addDeletedId(getDeletedProjectsStorageKey(), fund.id);
+      const prevProjectsSnapshot = JSON.stringify(state.projects || []);
+      const deletedKey = getDeletedProjectsStorageKey();
+      addDeletedId(deletedKey, fund.id);
       state.projects = (state.projects || []).filter(
         (p) => String(p.id) !== String(fund.id),
       );
@@ -1707,12 +2173,35 @@ function deleteProject(fundId) {
       ) {
         closeProjectDetailModal(false);
       }
-      saveProjects(state.projects);
+      saveProjects(state.projects, false);
       renderSinkingFunds();
       renderBudgetTracker();
-
-      await LedgerStore.projects.remove(fund.id);
       triggerHaptic(15);
+
+      const commitDelete = async () => {
+        saveProjects(state.projects, true);
+        await LedgerStore.projects.remove(fund.id);
+      };
+
+      if (typeof window.scheduleUndoableDelete === 'function') {
+        window.scheduleUndoableDelete({
+          message: isZh ? '专款卡片已删除' : 'Project card deleted',
+          undoMessage: isZh ? '已撤销删除，专款卡片已还原' : 'Project card restored',
+          onUndo: () => {
+            removeDeletedId(deletedKey, fund.id);
+            try {
+              const restored = JSON.parse(prevProjectsSnapshot);
+              if (Array.isArray(restored)) saveProjects(restored, false);
+            } catch (e) {}
+            renderSinkingFunds();
+            renderBudgetTracker();
+          },
+          onCommit: commitDelete,
+        });
+        return;
+      }
+
+      await commitDelete();
       showToast(isZh ? '专款卡片已删除' : 'Project card deleted');
     },
   });
