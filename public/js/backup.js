@@ -55,7 +55,7 @@ function buildBackupSnapshotPayload(scope = { type: 'all', value: null }) {
   const appVersion =
     typeof APP_VERSION === 'string'
       ? APP_VERSION
-      : document.getElementById('appVersionBadge')?.textContent?.replace(/^v/i, '') || '1.7.0';
+      : document.getElementById('appVersionBadge')?.textContent?.replace(/^v/i, '') || '1.7.1';
   const rawData = {
     records: Array.isArray(state.records) ? state.records : [],
     budgets: collectAllBudgetsFromStorage(),

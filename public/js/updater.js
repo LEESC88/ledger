@@ -6,24 +6,38 @@
 let swRegistration = null;
 
 async function registerServiceWorker() {
-  if ('serviceWorker' in navigator) {
+  if (!('serviceWorker' in navigator)) return;
+  const isNativeApp = Boolean(window.NativeUpdater || window.Capacitor);
+  if (isNativeApp) {
+    // Inside Capacitor Android, always load fresh bundled APK assets instead of stale SW cache
     try {
-      swRegistration = await navigator.serviceWorker.register('/sw.js');
-      swRegistration.addEventListener('updatefound', () => {
-        const newWorker = swRegistration.installing;
-        if (!newWorker) return;
-        newWorker.addEventListener('statechange', () => {
-          if (
-            newWorker.state === 'installed' &&
-            navigator.serviceWorker.controller
-          ) {
-            showUpdateAvailablePrompt(APP_VERSION);
-          }
-        });
-      });
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
     } catch (err) {
-      // Service worker optional
+      // Ignore cleanup errors
     }
+    return;
+  }
+  try {
+    swRegistration = await navigator.serviceWorker.register('/sw.js');
+    swRegistration.addEventListener('updatefound', () => {
+      const newWorker = swRegistration.installing;
+      if (!newWorker) return;
+      newWorker.addEventListener('statechange', () => {
+        if (
+          newWorker.state === 'installed' &&
+          navigator.serviceWorker.controller
+        ) {
+          showUpdateAvailablePrompt(APP_VERSION);
+        }
+      });
+    });
+  } catch (err) {
+    // Service worker optional
   }
 }
 
@@ -299,7 +313,9 @@ async function checkForAppUpdates(isManual = false) {
         /\[FORCE\]/i.test(combinedNotes);
 
       const hasNewerVersion = compareSemver(remoteVersion, APP_VERSION) > 0;
-      const hasSwUpdate = Boolean(swRegistration && swRegistration.waiting);
+      const hasSwUpdate = Boolean(
+        !isNativeApp && swRegistration && swRegistration.waiting,
+      );
 
       if (hasNewerVersion || hasSwUpdate) {
         showUpdateAvailablePrompt(remoteVersion, apkUrl, notes, isForced);
