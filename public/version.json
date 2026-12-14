@@ -1,8 +1,8 @@
 {
-  "version": "1.7.0",
+  "version": "1.7.1",
   "minSupportedVersion": "1.5.8",
   "forceUpdate": false,
-  "releaseDate": "2026-12-10",
+  "releaseDate": "2026-12-14",
   "apkUrl": "https://github.com/LEESC88/ledger/releases/latest/download/MonetaX.apk",
-  "notes": "MonetaX v1.7.0: Full JSON Backup & Restore with scope selection & rollback safety, multi-image receipt vault (up to 5 photos + gallery Lightbox & offline photo retry queue), Installment Recurring mode with one-tap quick logging, bidirectional Sinking Fund <-> Daily Ledger sync with budget anti-double-deduction, inline amount +/- expression bar, mobile-first collapsible filter bar, and global 4-second Undo across all deletions."
+  "notes": "MonetaX v1.7.1: Fixed first-time receipt photo upload failures (up to 2 automatic retries with JWT/401 session refresh + Promise.all concurrent multi-image upload + in-flight preview protection), restored 0ms true optimistic transaction saving without blocking full reloads, added lazy dirty-view rendering across tabs, and automatic localReceipts Base64 cache cleanup after cloud upload."
 }

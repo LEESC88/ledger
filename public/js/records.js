@@ -1077,7 +1077,10 @@ window.parseAmountInputValue = parseAmountInputValue;
 function updateAmountCalcPreview(inputEl, previewEl) {
   if (!inputEl || !previewEl) return;
   const raw = String(inputEl.value || '').trim();
-  if (!raw || typeof window.LedgerDomain?.evaluateAmountExpression !== 'function') {
+  if (
+    !raw ||
+    typeof window.LedgerDomain?.evaluateAmountExpression !== 'function'
+  ) {
     previewEl.classList.add('hidden');
     previewEl.classList.remove('is-invalid');
     previewEl.textContent = '';
@@ -1118,7 +1121,9 @@ function initAmountCalcBars() {
         const op = btn.dataset.calcOp;
         const cur = String(inputEl.value || '').trim();
         if (op === '=') {
-          if (typeof window.LedgerDomain?.evaluateAmountExpression === 'function') {
+          if (
+            typeof window.LedgerDomain?.evaluateAmountExpression === 'function'
+          ) {
             const res = window.LedgerDomain.evaluateAmountExpression(cur);
             if (res.valid) {
               inputEl.value = res.value.toFixed(2);
@@ -1126,7 +1131,9 @@ function initAmountCalcBars() {
               updateAmountCalcPreview(inputEl, previewEl);
             } else if (cur) {
               showToast(
-                state.lang === 'zh' ? '请输入完整有效的加减算式' : 'Invalid expression',
+                state.lang === 'zh'
+                  ? '请输入完整有效的加减算式'
+                  : 'Invalid expression',
                 true,
               );
             }
@@ -1292,7 +1299,11 @@ async function handleRecordSubmit(e) {
           : `Added to "${targetFund.title}"`,
       );
       if (typeof window.syncProjectEntryToLedger === 'function') {
-        await window.syncProjectEntryToLedger(targetFund, newFundEntry, 'create');
+        await window.syncProjectEntryToLedger(
+          targetFund,
+          newFundEntry,
+          'create',
+        );
       }
       await syncProjectChangeToCloud(targetFund);
     } catch (err) {
@@ -1449,23 +1460,119 @@ async function handleRecordSubmit(e) {
           : payload.image_url || null,
     };
 
-    const createdRow = await LedgerStore.records.create(cloudSafePayload);
-    const createdRealId =
-      createdRow && typeof createdRow === 'object'
-        ? createdRow.id || createdRow.data?.id || null
-        : null;
+    const normDate = normalizeRecordDateYMD(payload.date) || payload.date || '';
+    const fallbackKey = `${normDate}_${payload.type}_${Number(payload.amount)}_${payload.category}`;
+    const tempId = `temp-${Date.now()}`;
 
+    // Temporary local bridge ONLY while inline base64 photos are still uploading
+    if (hasLocalPhotos) {
+      try {
+        const receiptMapKey = getLocalReceiptMapKey();
+        const localReceipts = JSON.parse(
+          localStorage.getItem(receiptMapKey) || '{}',
+        );
+        localReceipts[fallbackKey] = {
+          image_url: originalImageUrl,
+          image_size_kb: payload.image_size_kb || 0,
+        };
+        localStorage.setItem(receiptMapKey, JSON.stringify(localReceipts));
+      } catch (e) {}
+    }
+
+    // 0ms true optimistic insert: update UI immediately without waiting on network
+    const optimisticRecord = {
+      id: tempId,
+      type: payload.type,
+      amount: payload.amount,
+      category: payload.category,
+      account_name: payload.account_name || 'Cash',
+      date: normDate,
+      note: payload.note,
+      image_url: originalImageUrl,
+      image_size_kb: payload.image_size_kb || 0,
+    };
+
+    state.pendingReceiptDataUrl = null;
+    state.pendingReceiptSizeKb = 0;
+    state.records = [optimisticRecord, ...(state.records || [])];
+
+    if (recurringLogId && typeof attachRecordToRecurringItem === 'function') {
+      attachRecordToRecurringItem(recurringLogId, optimisticRecord);
+      state.activeRecurringLogId = null;
+    }
+
+    triggerHaptic(15);
+    elements.inputAmount.value = '';
+    elements.inputNote.value = '';
+    closeCreateModal();
     showToast(
       state.lang === 'zh'
         ? `已记账 ${state.currency} ${formatNumber(amount)}`
         : `Recorded ${state.currency} ${formatNumber(amount)}`,
     );
 
-    // Upload photos asynchronously in background; any failed photo enters offline retry queue
-    if (hasLocalPhotos && typeof uploadReceiptToCloud === 'function') {
-      const photoPayloadSnapshot = { ...cloudSafePayload };
-      uploadReceiptToCloud(originalImageUrl)
-        .then(async (uploadedSerialized) => {
+    // Render ONLY the active page synchronously; mark off-screen views dirty for lazy render
+    updateMonthFilterDropdown(state.records);
+    calculateLocalSummaryMetrics();
+    if (state.activePage === 'ledger') {
+      renderTable();
+      renderStreakAndBadges();
+    } else if (state.activePage === 'projects') {
+      renderClaims();
+      renderSinkingFunds();
+      if (typeof renderRecurringItems === 'function') renderRecurringItems();
+    } else if (state.activePage === 'settings') {
+      updateAccountModalData();
+    }
+    if (typeof markViewsDirty === 'function') {
+      markViewsDirty(['ledger', 'analytics', 'projects', 'settings']);
+    }
+
+    // Background cloud persistence + concurrent photo upload (never blocks modal close)
+    const submitUserKey = state.user?.id || 'guest';
+    const photoPayloadSnapshot = { ...cloudSafePayload };
+    (async () => {
+      try {
+        const createdRow = await LedgerStore.records.create(cloudSafePayload);
+        const createdRealId =
+          createdRow && typeof createdRow === 'object'
+            ? createdRow.id || createdRow.data?.id || null
+            : null;
+
+        if (createdRealId) {
+          const liveRec = (state.records || []).find(
+            (r) => String(r.id) === String(tempId),
+          );
+          if (liveRec) {
+            liveRec.id = createdRealId;
+            if (createdRow.created_at) {
+              liveRec.created_at = createdRow.created_at;
+            }
+          }
+          optimisticRecord.id = createdRealId;
+          try {
+            const serverOnly = (state.records || []).filter((r) => !r.isDraft);
+            localStorage.setItem(
+              `ledger_cached_records_${submitUserKey}`,
+              JSON.stringify(serverOnly),
+            );
+          } catch (e) {}
+          if (state.activePage === 'ledger') {
+            renderTable();
+          }
+        }
+
+        if (
+          recurringLogId &&
+          typeof reconcileRecurringRecordId === 'function'
+        ) {
+          reconcileRecurringRecordId(recurringLogId, optimisticRecord);
+        }
+
+        // Upload photos concurrently in background; clean localReceipts on full success or enqueue retry on partial failure
+        if (hasLocalPhotos && typeof uploadReceiptToCloud === 'function') {
+          const uploadedSerialized =
+            await uploadReceiptToCloud(originalImageUrl);
           const part =
             typeof window.LedgerDomain?.partitionImageUrls === 'function'
               ? window.LedgerDomain.partitionImageUrls(uploadedSerialized)
@@ -1479,20 +1586,8 @@ async function handleRecordSubmit(e) {
               ? window.LedgerDomain.stripInlineDataImages(uploadedSerialized)
               : uploadedSerialized;
 
-          const targetId =
-            createdRealId ||
-            (state.records || []).find(
-              (r) =>
-                !String(r.id).startsWith('temp-') &&
-                String(r.date || '').slice(0, 10) ===
-                  String(photoPayloadSnapshot.date || '').slice(0, 10) &&
-                Math.abs(Number(r.amount) - Number(photoPayloadSnapshot.amount)) <
-                  0.001 &&
-                String(r.note || '') === String(photoPayloadSnapshot.note || ''),
-            )?.id ||
-            null;
-
-          if (targetId && cloudOnly) {
+          const targetId = createdRealId || optimisticRecord.id || null;
+          if (targetId && !String(targetId).startsWith('temp-') && cloudOnly) {
             await LedgerStore.records
               .update(
                 targetId,
@@ -1503,16 +1598,33 @@ async function handleRecordSubmit(e) {
                 false,
               )
               .catch(() => {});
-            const liveRec = (state.records || []).find(
-              (r) => String(r.id) === String(targetId),
-            );
-            if (liveRec) {
-              liveRec.image_url = uploadedSerialized;
+          }
+
+          const liveRec = (state.records || []).find(
+            (r) =>
+              String(r.id) === String(targetId) ||
+              String(r.id) === String(tempId),
+          );
+          if (liveRec) {
+            liveRec.image_url = uploadedSerialized;
+            if (state.activePage === 'ledger') {
               renderTable();
+            } else if (typeof markViewsDirty === 'function') {
+              markViewsDirty(['ledger']);
             }
           }
 
-          if (part.hasPending && targetId && typeof enqueuePendingPhotoUpload === 'function') {
+          if (
+            !part.hasPending &&
+            typeof cleanupLocalReceiptCache === 'function'
+          ) {
+            cleanupLocalReceiptCache(targetId, fallbackKey);
+          } else if (
+            part.hasPending &&
+            targetId &&
+            !String(targetId).startsWith('temp-') &&
+            typeof enqueuePendingPhotoUpload === 'function'
+          ) {
             enqueuePendingPhotoUpload({
               entityType: 'record',
               entityId: targetId,
@@ -1522,68 +1634,31 @@ async function handleRecordSubmit(e) {
             });
             showToast(t('receipt_partial_offline_toast'));
           }
-        })
-        .catch(() => {});
-    }
-    triggerHaptic(15);
-    elements.inputAmount.value = '';
-    elements.inputNote.value = '';
-    closeCreateModal();
-
-    // Persist receipt photo locally (Phase 1 local bridge before Phase 2 Supabase Storage sync)
-    if (payload.image_url) {
-      try {
-        const receiptMapKey = getLocalReceiptMapKey();
-        const localReceipts = JSON.parse(
-          localStorage.getItem(receiptMapKey) || '{}',
-        );
-        const normDate =
-          normalizeRecordDateYMD(payload.date) || payload.date || '';
-        const fallbackKey = `${normDate}_${payload.type}_${Number(payload.amount)}_${payload.category}`;
-        localReceipts[fallbackKey] = {
-          image_url: payload.image_url,
-          image_size_kb: payload.image_size_kb || 0,
-        };
-        localStorage.setItem(receiptMapKey, JSON.stringify(localReceipts));
-      } catch (e) {}
-    }
-
-    // Optimistically update local records and streak counter for zero-latency feedback
-    const optimisticRecord = {
-      id: `temp-${Date.now()}`,
-      type: payload.type,
-      amount: payload.amount,
-      category: payload.category,
-      account_name: payload.account_name || 'Cash',
-      date: normalizeRecordDateYMD(payload.date) || payload.date,
-      note: payload.note,
-      image_url: payload.image_url || null,
-      image_size_kb: payload.image_size_kb || 0,
-    };
-    state.pendingReceiptDataUrl = null;
-    state.pendingReceiptSizeKb = 0;
-    state.records = [optimisticRecord, ...(state.records || [])];
-    renderStreakAndBadges();
-    updateAccountModalData();
-
-    // Immediately refresh claims, sinking funds, and recurring views
-    if (recurringLogId && typeof attachRecordToRecurringItem === 'function') {
-      attachRecordToRecurringItem(recurringLogId, optimisticRecord);
-      state.activeRecurringLogId = null;
-    }
-    renderClaims();
-    renderSinkingFunds();
-    if (typeof renderRecurringItems === 'function') renderRecurringItems();
-    renderBudgetTracker();
-
-    await Promise.all([loadRecords(), loadSummary()]);
-
-    if (
-      recurringLogId &&
-      typeof reconcileRecurringRecordId === 'function'
-    ) {
-      reconcileRecurringRecordId(recurringLogId, optimisticRecord);
-    }
+        }
+      } catch (bgErr) {
+        if (
+          !navigator.onLine ||
+          bgErr?.name === 'TypeError' ||
+          bgErr?.message?.includes('fetch') ||
+          bgErr?.message?.includes('Failed to fetch') ||
+          bgErr?.message?.includes('NetworkError')
+        ) {
+          // Replace optimistic temp record with persisted offline draft so there are no duplicates
+          state.records = (state.records || []).filter(
+            (r) => String(r.id) !== String(tempId),
+          );
+          const draftRecord = saveOfflineRecord(payload);
+          attachOfflineRecurringIfNeeded(draftRecord);
+        } else {
+          state.records = (state.records || []).filter(
+            (r) => String(r.id) !== String(tempId),
+          );
+          calculateLocalSummaryMetrics();
+          if (state.activePage === 'ledger') renderTable();
+          showToast(bgErr?.message || 'Save failed', true);
+        }
+      }
+    })();
   } catch (err) {
     if (
       !navigator.onLine ||
@@ -1613,7 +1688,9 @@ function toggleLedgerFilterBar(forceOpen = null) {
   const btn = document.getElementById('toggleLedgerFilterBtn');
   if (!bar) return;
   const shouldOpen =
-    forceOpen !== null ? Boolean(forceOpen) : bar.classList.contains('is-collapsed');
+    forceOpen !== null
+      ? Boolean(forceOpen)
+      : bar.classList.contains('is-collapsed');
   bar.classList.toggle('is-collapsed', !shouldOpen);
   if (btn) {
     btn.classList.toggle('is-open', shouldOpen);
@@ -1630,9 +1707,11 @@ function updateLedgerFilterActiveDot() {
   if (!dot) return;
   const hasSearch = Boolean((elements.searchInput?.value || '').trim());
   const hasAcc =
-    elements.accountFilterSelect && elements.accountFilterSelect.value !== 'all';
+    elements.accountFilterSelect &&
+    elements.accountFilterSelect.value !== 'all';
   const hasCat =
-    elements.categoryFilterSelect && elements.categoryFilterSelect.value !== 'all';
+    elements.categoryFilterSelect &&
+    elements.categoryFilterSelect.value !== 'all';
   dot.classList.toggle('hidden', !(hasSearch || hasAcc || hasCat));
 }
 window.updateLedgerFilterActiveDot = updateLedgerFilterActiveDot;
@@ -1677,7 +1756,10 @@ window.handleDelete = function (id) {
         state.records = state.records.filter(
           (r) => String(r.id) !== String(id),
         );
-        if (recordToDelete && typeof window.syncLedgerRecordToProject === 'function') {
+        if (
+          recordToDelete &&
+          typeof window.syncLedgerRecordToProject === 'function'
+        ) {
           window.syncLedgerRecordToProject(recordToDelete, 'delete');
         }
         renderTable();
@@ -1692,7 +1774,9 @@ window.handleDelete = function (id) {
       // Snapshot local state for 4-second instant Undo safety net (coordinated via core.js scheduleUndoableDelete)
       const previousRecords = [...state.records];
       const previousProjectsSnapshot = JSON.stringify(state.projects || []);
-      const previousRecurringSnapshot = JSON.stringify(state.recurringItems || []);
+      const previousRecurringSnapshot = JSON.stringify(
+        state.recurringItems || [],
+      );
       const userKey = state.user?.id || 'guest';
       const cacheKey = `ledger_cached_records_${userKey}`;
       const receiptMapKey = getLocalReceiptMapKey();
@@ -1714,7 +1798,10 @@ window.handleDelete = function (id) {
 
       state.records = state.records.filter((r) => String(r.id) !== String(id));
       let affectedFundId = null;
-      if (recordToDelete && typeof window.syncLedgerRecordToProject === 'function') {
+      if (
+        recordToDelete &&
+        typeof window.syncLedgerRecordToProject === 'function'
+      ) {
         const affectedFund = window.syncLedgerRecordToProject(
           recordToDelete,
           'delete',
@@ -1738,7 +1825,10 @@ window.handleDelete = function (id) {
       renderStreakAndBadges();
 
       const commitCloudDelete = async () => {
-        if (recordToDelete?.image_url && typeof deleteReceiptFromCloud === 'function') {
+        if (
+          recordToDelete?.image_url &&
+          typeof deleteReceiptFromCloud === 'function'
+        ) {
           deleteReceiptFromCloud(recordToDelete.image_url).catch(() => {});
         }
         if (affectedFundId) {
@@ -1777,7 +1867,10 @@ window.handleDelete = function (id) {
             localStorage.setItem(receiptMapKey, previousReceiptMapRaw);
           }
           const restoredProjects = JSON.parse(previousProjectsSnapshot);
-          if (Array.isArray(restoredProjects) && typeof saveProjects === 'function') {
+          if (
+            Array.isArray(restoredProjects) &&
+            typeof saveProjects === 'function'
+          ) {
             saveProjects(restoredProjects, false);
           }
           const restoredRecurring = JSON.parse(previousRecurringSnapshot);
@@ -1921,7 +2014,9 @@ function createReceiptStripController({
       ? state[itemsKey].slice(0, MAX_RECEIPT_IMAGES)
       : [];
     state[itemsKey] = items;
-    state[dataUrlKey] = serializeReceiptImageUrls(items.map((item) => item.url));
+    state[dataUrlKey] = serializeReceiptImageUrls(
+      items.map((item) => item.url),
+    );
     state[sizeKbKey] = items.reduce(
       (sum, item) => sum + (Number(item.sizeKb) || 0),
       0,
@@ -1951,7 +2046,9 @@ function createReceiptStripController({
           ? `${items.length} / ${MAX_RECEIPT_IMAGES} 张`
           : `${items.length} / ${MAX_RECEIPT_IMAGES}`;
       metaEl.textContent =
-        totalKb > 0 ? `${countLabel} · WebP · ~${totalKb} KB` : `${countLabel} · WebP`;
+        totalKb > 0
+          ? `${countLabel} · WebP · ~${totalKb} KB`
+          : `${countLabel} · WebP`;
     }
 
     if (strip) {
@@ -2023,10 +2120,14 @@ function createReceiptStripController({
       return;
     }
 
-    const imageFiles = files.filter((f) => f && f.type && f.type.startsWith('image/'));
+    const imageFiles = files.filter(
+      (f) => f && f.type && f.type.startsWith('image/'),
+    );
     if (imageFiles.length === 0) {
       showToast(
-        state.lang === 'zh' ? '请选择有效的图片' : 'Please select a valid image',
+        state.lang === 'zh'
+          ? '请选择有效的图片'
+          : 'Please select a valid image',
         true,
       );
       if (e.target) e.target.value = '';
@@ -2440,51 +2541,96 @@ function getReceiptExtFromMime(mime) {
   return '.webp';
 }
 
+/**
+ * Remove temporary Base64 entries from localReceipts once all photos have
+ * succeeded uploading to cloud storage, preventing localStorage bloat.
+ */
+function cleanupLocalReceiptCache(recordId, fallbackKey) {
+  try {
+    const receiptMapKey = getLocalReceiptMapKey();
+    const raw = localStorage.getItem(receiptMapKey);
+    if (!raw) return;
+    const localReceipts = JSON.parse(raw);
+    let changed = false;
+    if (
+      recordId &&
+      Object.prototype.hasOwnProperty.call(localReceipts, String(recordId))
+    ) {
+      delete localReceipts[String(recordId)];
+      changed = true;
+    }
+    if (
+      fallbackKey &&
+      Object.prototype.hasOwnProperty.call(localReceipts, fallbackKey)
+    ) {
+      delete localReceipts[fallbackKey];
+      changed = true;
+    }
+    if (changed) {
+      localStorage.setItem(receiptMapKey, JSON.stringify(localReceipts));
+    }
+  } catch (e) {}
+}
+
 async function uploadSingleReceiptDataUrl(dataUrl) {
   if (!dataUrl || !String(dataUrl).startsWith('data:image/')) return dataUrl;
   const userId = state.user?.id;
   if (!supabaseClient || !userId || !navigator.onLine) {
     return dataUrl;
   }
-  try {
-    const blob = dataUrlToBlob(dataUrl);
-    const contentType = blob.type || 'image/webp';
-    const ext = getReceiptExtFromMime(contentType);
-    const yearMonth = new Date().toISOString().slice(0, 7);
-    const rand = Math.random().toString(36).slice(2, 7);
-    const filePath = `${userId}/${yearMonth}/${Date.now()}_${rand}${ext}`;
-    const { error: uploadError } = await supabaseClient.storage
-      .from('receipt-images')
-      .upload(filePath, blob, {
-        contentType,
-        upsert: false,
-      });
-    if (uploadError) return dataUrl;
-    const { data } = supabaseClient.storage
-      .from('receipt-images')
-      .getPublicUrl(filePath);
-    return data?.publicUrl || dataUrl;
-  } catch (err) {
-    return dataUrl;
+  const blob = dataUrlToBlob(dataUrl);
+  const contentType = blob.type || 'image/webp';
+  const ext = getReceiptExtFromMime(contentType);
+  const yearMonth = new Date().toISOString().slice(0, 7);
+
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const rand = Math.random().toString(36).slice(2, 7);
+      const filePath = `${userId}/${yearMonth}/${Date.now()}_${rand}${ext}`;
+      const { error: uploadError } = await supabaseClient.storage
+        .from('receipt-images')
+        .upload(filePath, blob, { contentType, upsert: false });
+      if (!uploadError) {
+        const { data } = supabaseClient.storage
+          .from('receipt-images')
+          .getPublicUrl(filePath);
+        return data?.publicUrl || dataUrl;
+      }
+      console.warn(`[ReceiptUpload] attempt ${attempt} failed:`, uploadError);
+      if (attempt < maxAttempts) {
+        const errMsg = String(
+          uploadError.message || uploadError.statusCode || '',
+        );
+        if (/jwt|401|403|unauthorized|expired/i.test(errMsg)) {
+          await supabaseClient.auth.refreshSession().catch(() => {});
+        }
+        await new Promise((r) => setTimeout(r, 500 * attempt));
+      }
+    } catch (err) {
+      console.warn(`[ReceiptUpload] attempt ${attempt} exception:`, err);
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 500 * attempt));
+      }
+    }
   }
+  return dataUrl;
 }
 
 /**
  * Upload one or more compressed receipt images to Supabase Storage bucket `receipt-images`.
- * Each image is uploaded in its own try/catch so a single failure keeps its compressed DataURL
- * while already-uploaded images preserve their cloud URLs.
+ * Runs concurrently via Promise.all so multi-image uploads finish in parallel.
  */
 async function uploadReceiptToCloud(rawUrlOrJson) {
   const urls = parseReceiptImageUrls(rawUrlOrJson);
   if (urls.length === 0) return rawUrlOrJson || null;
-  const results = [];
-  for (const itemUrl of urls) {
-    if (String(itemUrl).startsWith('data:image/')) {
-      results.push(await uploadSingleReceiptDataUrl(itemUrl));
-    } else {
-      results.push(itemUrl);
-    }
-  }
+  const results = await Promise.all(
+    urls.map((itemUrl) =>
+      String(itemUrl).startsWith('data:image/')
+        ? uploadSingleReceiptDataUrl(itemUrl)
+        : Promise.resolve(itemUrl),
+    ),
+  );
   return serializeReceiptImageUrls(results);
 }
 

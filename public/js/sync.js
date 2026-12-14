@@ -479,9 +479,13 @@ function calculateLocalSummaryMetrics() {
   fitKpiMiniValues();
 
   updateSummaryStatusBadge(state.summary.netBalance);
-  renderCategoryChart(categoryBreakdown);
-  updateDailySpendingTrend();
-  renderBudgetTracker();
+  if (state.activePage === 'analytics') {
+    renderCategoryChart(categoryBreakdown);
+    updateDailySpendingTrend();
+    renderBudgetTracker();
+  } else if (typeof markViewsDirty === 'function') {
+    markViewsDirty(['analytics']);
+  }
 }
 
 function saveOfflineRecord(payload) {
@@ -591,6 +595,16 @@ async function loadRecords() {
     isDraft: true,
   }));
 
+  const inFlightPhotoMap = new Map();
+  (state.records || []).forEach((rec) => {
+    if (rec?.id && String(rec.image_url || '').includes('data:image/')) {
+      inFlightPhotoMap.set(String(rec.id), {
+        image_url: rec.image_url,
+        image_size_kb: rec.image_size_kb || 0,
+      });
+    }
+  });
+
   const normalizeRecordList = (list) => {
     let localReceipts = {};
     try {
@@ -610,17 +624,20 @@ async function loadRecords() {
           (r?.id && localReceipts[String(r.id)]) ||
           localReceipts[fallbackKey] ||
           null;
+        const inFlightEntry = r?.id ? inFlightPhotoMap.get(String(r.id)) : null;
         return {
           ...r,
           date: normDate,
           image_url:
-            r?.image_url !== undefined
-              ? r.image_url
-              : localEntry?.image_url || null,
+            r?.image_url ||
+            inFlightEntry?.image_url ||
+            localEntry?.image_url ||
+            null,
           image_size_kb:
-            r?.image_size_kb !== undefined
-              ? r.image_size_kb
-              : localEntry?.image_size_kb || 0,
+            r?.image_size_kb ||
+            inFlightEntry?.image_size_kb ||
+            localEntry?.image_size_kb ||
+            0,
           image_archived:
             r?.image_archived !== undefined
               ? r.image_archived

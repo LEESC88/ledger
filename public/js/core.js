@@ -7,7 +7,7 @@
  * ============================================================================
  */
 // Current Client Release Version
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 
 // Default BaaS Cloud Configuration (Decoded from safe payload, overridable by window.__ENV__)
 const SUPABASE_DEFAULT_CONFIG = {
@@ -231,7 +231,30 @@ let state = {
   pendingReceiptDataUrl: null,
   pendingReceiptSizeKb: 0,
   isPrivacyMode: localStorage.getItem('ledger_privacy_mode') === 'true',
+  dirtyViews: {
+    ledger: false,
+    analytics: false,
+    projects: false,
+    settings: false,
+  },
 };
+
+/**
+ * Mark off-screen pages as dirty so they re-render lazily on tab switch
+ * instead of blocking the active page during record create/edit/delete.
+ */
+function markViewsDirty(views = []) {
+  if (!state.dirtyViews || !Array.isArray(views)) return;
+  views.forEach((view) => {
+    if (
+      view &&
+      view !== state.activePage &&
+      Object.prototype.hasOwnProperty.call(state.dirtyViews, view)
+    ) {
+      state.dirtyViews[view] = true;
+    }
+  });
+}
 
 // Default Supported Payment Accounts / Asset Wallets
 const DEFAULT_ACCOUNTS = [
@@ -1000,7 +1023,19 @@ function switchAppPage(pageName) {
 
   closeProfileDropdown();
 
+  const wasDirty = Boolean(state.dirtyViews?.[target]);
+  if (
+    state.dirtyViews &&
+    Object.prototype.hasOwnProperty.call(state.dirtyViews, target)
+  ) {
+    state.dirtyViews[target] = false;
+  }
+
   if (target === 'ledger') {
+    if (wasDirty) {
+      if (typeof renderTable === 'function') renderTable();
+      if (typeof renderStreakAndBadges === 'function') renderStreakAndBadges();
+    }
     setTimeout(fitKpiMiniValues, 10);
   } else if (target === 'analytics') {
     renderBudgetTracker();
@@ -1011,6 +1046,9 @@ function switchAppPage(pageName) {
       );
     }
     setTimeout(() => updateDailySpendingTrend(), 30);
+    if (typeof renderAccountsCenter === 'function') {
+      renderAccountsCenter();
+    }
   } else if (target === 'projects') {
     renderProjectsView();
   } else if (target === 'settings') {
@@ -1094,7 +1132,11 @@ function showToast(message, isError = false, options = null) {
 
   const actionBtn = document.getElementById('toastActionBtn');
   if (actionBtn) {
-    if (options && options.actionText && typeof options.onAction === 'function') {
+    if (
+      options &&
+      options.actionText &&
+      typeof options.onAction === 'function'
+    ) {
       actionBtn.textContent = options.actionText;
       actionBtn.classList.remove('hidden');
       actionBtn.onclick = () => {
@@ -1176,7 +1218,9 @@ function scheduleUndoableDelete({
       if (typeof triggerHaptic === 'function') triggerHaptic(10);
       showToast(
         undoMessage ||
-          (state.lang === 'zh' ? '已撤销删除并还原' : 'Delete undone; restored'),
+          (state.lang === 'zh'
+            ? '已撤销删除并还原'
+            : 'Delete undone; restored'),
       );
     },
   });
