@@ -287,14 +287,33 @@ async function checkForAppUpdates(isManual = false) {
     if (relMeta || jsonMeta) {
       const relVer = relMeta?.version || '';
       const jsonVer = jsonMeta?.version || '';
-      let remoteVersion = relVer || jsonVer || APP_VERSION;
-      if (relVer && jsonVer) {
-        remoteVersion = compareSemver(jsonVer, relVer) > 0 ? jsonVer : relVer;
+
+      // On native Android APK, ONLY prompt when GitHub Releases has actually published
+      // a newer release with an APK asset — never let raw version.json jump ahead and
+      // cause the app to re-download an older APK in an infinite update loop.
+      let remoteVersion = APP_VERSION;
+      let apkUrl = pendingApkDownloadUrl;
+      if (isNativeApp) {
+        if (relVer && relMeta?.apkUrl) {
+          remoteVersion = relVer;
+          apkUrl = relMeta.apkUrl;
+        }
+      } else {
+        remoteVersion = relVer || jsonVer || APP_VERSION;
+        if (relVer && jsonVer) {
+          remoteVersion =
+            compareSemver(jsonVer, relVer) > 0 ? jsonVer : relVer;
+        }
+        apkUrl = relMeta?.apkUrl || jsonMeta?.apkUrl || pendingApkDownloadUrl;
       }
 
-      const apkUrl =
-        relMeta?.apkUrl || jsonMeta?.apkUrl || pendingApkDownloadUrl;
-      const rawNotes = jsonMeta?.notes || relMeta?.notes || '';
+      const jsonMatchesRemote =
+        Boolean(jsonVer) && compareSemver(jsonVer, remoteVersion) === 0;
+      const rawNotes =
+        (jsonMatchesRemote ? jsonMeta?.notes : '') ||
+        relMeta?.notes ||
+        jsonMeta?.notes ||
+        '';
       const notes = rawNotes
         .replace(/\[(?:FORCE|MIN:\s*[^\]]+)\]/gi, '')
         .trim();
@@ -303,11 +322,14 @@ async function checkForAppUpdates(isManual = false) {
         /\[MIN:\s*([0-9]+(?:\.[0-9]+)*)\]/i,
       );
       const minSupported =
-        jsonMeta?.minSupportedVersion || (minMatch ? minMatch[1] : '');
+        (jsonMatchesRemote ? jsonMeta?.minSupportedVersion : '') ||
+        (minMatch ? minMatch[1] : '') ||
+        jsonMeta?.minSupportedVersion ||
+        '';
 
       const combinedNotes = `${relMeta?.notes || ''} ${rawNotes}`;
       const isForced =
-        Boolean(jsonMeta?.forceUpdate) ||
+        Boolean(jsonMatchesRemote && jsonMeta?.forceUpdate) ||
         (Boolean(minSupported) &&
           compareSemver(APP_VERSION, minSupported) < 0) ||
         /\[FORCE\]/i.test(combinedNotes);
