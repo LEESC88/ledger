@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <title>MonetaX &mdash; Minimalist Personal Finance</title>
     <!-- Content Security Policy (CSP) for Production Defense -->
@@ -296,7 +296,6 @@
               <img
                 id="userAvatar"
                 class="user-avatar"
-                src=""
                 alt="Avatar"
                 referrerpolicy="no-referrer"
               />
@@ -317,7 +316,6 @@
                 <img
                   id="dropdownAvatar"
                   class="dropdown-avatar"
-                  src=""
                   alt="Avatar"
                   referrerpolicy="no-referrer"
                 />
@@ -802,9 +800,20 @@
             <!-- Tab 1: Sinking Funds View -->
             <div id="sinkingFundsView" class="projects-tab-content active">
               <div class="sinking-tab-toolbar">
-                <h3 class="sinking-tab-title" data-i18n="tab_sinking_funds">
-                  专款储备
-                </h3>
+                <div class="title-with-tip">
+                  <h3 class="sinking-tab-title" data-i18n="tab_sinking_funds">
+                    专款储备
+                  </h3>
+                  <button
+                    type="button"
+                    class="info-tip-badge"
+                    data-tip-i18n="sinking_fund_empty"
+                    aria-label="Sinking funds explanation"
+                    title="单独预留的专项预备金（如旅行、换手机、车保养），可选择从日常预算扣除或独立分开核算。"
+                  >
+                    ?
+                  </button>
+                </div>
                 <button
                   type="button"
                   id="openNewProjectBtn"
@@ -823,11 +832,22 @@
               <!-- Summary Monthly Fixed Banner (Reuses Claims Summary Card Design) -->
               <div class="claims-summary-card">
                 <div class="claims-summary-meta">
-                  <span
-                    class="claims-summary-label"
-                    data-i18n="recurring_monthly_total"
-                    >Monthly Fixed Total</span
-                  >
+                  <div class="title-with-tip">
+                    <span
+                      class="claims-summary-label"
+                      data-i18n="recurring_monthly_total"
+                      >Monthly Fixed Total</span
+                    >
+                    <button
+                      type="button"
+                      class="info-tip-badge"
+                      data-tip-i18n="recurring_empty_desc"
+                      aria-label="Recurring items explanation"
+                      title="固定周期开销与分期账单，例如：房租、宽带、车贷分期。"
+                    >
+                      ?
+                    </button>
+                  </div>
                   <strong
                     id="recurringMonthlyTotalVal"
                     class="claims-summary-amount"
@@ -852,11 +872,22 @@
               <!-- Summary Pending Banner -->
               <div class="claims-summary-card">
                 <div class="claims-summary-meta">
-                  <span
-                    class="claims-summary-label"
-                    data-i18n="claims_total_pending"
-                    >Total Pending to Collect</span
-                  >
+                  <div class="title-with-tip">
+                    <span
+                      class="claims-summary-label"
+                      data-i18n="claims_total_pending"
+                      >Total Pending to Collect</span
+                    >
+                    <button
+                      type="button"
+                      class="info-tip-badge"
+                      data-tip-i18n="claims_empty_desc"
+                      aria-label="Split bills explanation"
+                      title="记录替人垫付等待归还的款项，例如：聚餐代垫、合租水电均摊。"
+                    >
+                      ?
+                    </button>
+                  </div>
                   <strong
                     id="claimsPendingTotalVal"
                     class="claims-summary-amount"
@@ -927,6 +958,14 @@
                     <span class="budget-label" data-i18n="monthly_budget"
                       >Monthly Budget</span
                     >
+                    <button
+                      type="button"
+                      class="info-tip-badge"
+                      aria-label="Tracks monthly recurring and daily expenses against your limit"
+                      title="追踪本月固定周期与日常消费总额（独立专款不重复扣减）"
+                    >
+                      ?
+                    </button>
                     <span
                       class="budget-overall-badge"
                       data-i18n="budget_overall_badge"
@@ -996,7 +1035,15 @@
               </div>
 
               <div class="budget-progress-block">
-                <div class="budget-bar-track budget-bar-track-dual">
+                <div
+                  id="budgetBarTrack"
+                  class="budget-bar-track budget-bar-track-dual"
+                  role="progressbar"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="0"
+                  aria-label="Monthly budget usage"
+                >
                   <div
                     id="budgetRecurringBar"
                     class="budget-bar-recurring"
@@ -1014,6 +1061,20 @@
                     style="width: 0%"
                     title="Locked Sinking Funds"
                   ></div>
+                </div>
+                <div class="budget-legend-row" aria-label="Budget segments legend">
+                  <span class="budget-legend-item">
+                    <span class="budget-legend-dot legend-dot-recurring" aria-hidden="true"></span>
+                    <span data-i18n="budget_legend_recurring">固定周期</span>
+                  </span>
+                  <span class="budget-legend-item">
+                    <span class="budget-legend-dot legend-dot-daily" aria-hidden="true"></span>
+                    <span data-i18n="budget_legend_daily">日常已用</span>
+                  </span>
+                  <span class="budget-legend-item">
+                    <span class="budget-legend-dot legend-dot-locked" aria-hidden="true"></span>
+                    <span data-i18n="budget_legend_locked">锁定专款</span>
+                  </span>
                 </div>
                 <div class="budget-status-row">
                   <div class="budget-pct-badge">
@@ -1041,6 +1102,15 @@
                     data-i18n="budget_funds_section_title"
                     >专款预算</span
                   >
+                  <button
+                    type="button"
+                    class="info-tip-badge"
+                    data-tip-i18n="sinking_fund_empty"
+                    aria-label="Dedicated reserve fund explanation"
+                    title="单独预留的专项预备金（如旅行、换手机、车保养），可选择从日常预算扣除或独立分开核算。"
+                  >
+                    ?
+                  </button>
                   <span id="budgetFundsCountBadge" class="budget-funds-count-pill"
                     >0 项</span
                   >
@@ -1149,13 +1219,6 @@
                   </p>
                 </div>
                 <div class="accounts-spending-right-cluster">
-                  <select
-                    id="spendingAccountsMonthFilter"
-                    class="spending-month-select"
-                    aria-label="选择月份"
-                  >
-                    <!-- Populated dynamically -->
-                  </select>
                   <div class="net-worth-capsule spending-total-capsule">
                     <span
                       class="net-worth-label"
@@ -1190,7 +1253,6 @@
                   <img
                     id="accountModalAvatar"
                     class="account-modal-avatar"
-                    src=""
                     alt="User Avatar"
                     referrerpolicy="no-referrer"
                   />
@@ -1363,13 +1425,13 @@
               </div>
             </div>
 
-            <!-- 3. Preferences & System Card (Language, Theme, Currency, Updates, Backup, Log Out) -->
+            <!-- 3A. Appearance & Preferences Card (Language, Theme, Currency) -->
             <div class="column-panel settings-card">
               <h3
                 class="settings-group-heading"
-                data-i18n="preferences_heading"
+                data-i18n="settings_group_appearance"
               >
-                Preferences &amp; System
+                Appearance &amp; Preferences
               </h3>
 
               <!-- Language Switcher (English / 中文) -->
@@ -1456,6 +1518,16 @@
                   <option value="£">£ (GBP)</option>
                 </select>
               </div>
+            </div>
+
+            <!-- 3B. Data & Backup Card (Excel/CSV Export, Archive, Full JSON Backup) -->
+            <div class="column-panel settings-card">
+              <h3
+                class="settings-group-heading"
+                data-i18n="settings_group_data"
+              >
+                Data &amp; Backup
+              </h3>
 
               <!-- Data Export & Retention Row -->
               <div class="settings-row-item">
@@ -1571,6 +1643,16 @@
                   />
                 </div>
               </div>
+            </div>
+
+            <!-- 3C. About & Account Card (App Version, Update & Sign Out) -->
+            <div class="column-panel settings-card">
+              <h3
+                class="settings-group-heading"
+                data-i18n="settings_group_about"
+              >
+                About &amp; Account
+              </h3>
 
               <!-- App Version & One-Click Update Module -->
               <div class="settings-update-card">
@@ -1582,7 +1664,7 @@
                       >Application Version</span
                     >
                     <span id="appVersionBadge" class="version-badge"
-                      >v1.7.1</span
+                      >v1.7.2</span
                     >
                   </div>
                   <p
@@ -1652,6 +1734,7 @@
           type="button"
           class="bottom-nav-item active"
           data-nav-target="ledger"
+          aria-current="page"
         >
           <svg
             width="20"
@@ -1772,7 +1855,7 @@
       <div
         id="createEntryModal"
         class="modal-overlay create-sheet-overlay hidden"
-      >
+       role="dialog" aria-modal="true">
         <div class="modal-dialog create-sheet-dialog">
           <div
             class="sheet-drag-handle"
@@ -1876,6 +1959,11 @@
                   required
                 />
               </div>
+              <p
+                id="amountValidationError"
+                class="input-inline-error hidden"
+                role="alert"
+              ></p>
               <div class="amount-calc-bar" data-calc-target="inputAmount">
                 <div class="amount-calc-ops">
                   <button type="button" class="amount-calc-btn" data-calc-op="+" aria-label="Add">+</button>
@@ -2146,7 +2234,6 @@
               <div id="receiptThumbStrip" class="receipt-thumb-strip"></div>
               <img
                 id="receiptPreviewImg"
-                src=""
                 alt="Receipt Preview"
                 class="hidden"
               />
@@ -2240,7 +2327,13 @@
       </div>
 
       <!-- Floating Feedback Toast -->
-      <div id="toastNotification" class="toast hidden">
+      <div
+        id="toastNotification"
+        class="toast hidden"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
         <span class="toast-indicator"></span>
         <span id="toastMessage" class="toast-msg">Operation completed</span>
         <button
@@ -2248,10 +2341,13 @@
           id="toastActionBtn"
           class="toast-action-btn hidden"
         ></button>
+        <div id="toastCountdownBar" class="toast-countdown-bar hidden" aria-hidden="true">
+          <div id="toastCountdownFill" class="toast-countdown-fill"></div>
+        </div>
       </div>
 
       <!-- Dedicated In-App Update Modal (Progress Bar & Automatic Installation) -->
-      <div id="inAppUpdateModal" class="modal-overlay hidden">
+      <div id="inAppUpdateModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
         <div class="modal-dialog modal-dialog-sm update-modal-dialog">
           <div class="modal-header">
             <div class="modal-title-row">
@@ -2274,7 +2370,7 @@
                   App Update Available
                 </h3>
                 <p class="modal-subtitle">
-                  <span id="inAppUpdateVersionBadge">v1.7.1</span>
+                  <span id="inAppUpdateVersionBadge">v1.7.2</span>
                 </p>
               </div>
             </div>
@@ -2365,7 +2461,7 @@
       </div>
 
       <!-- Monthly Budget Limit Edit Modal -->
-      <div id="budgetModal" class="modal-overlay hidden">
+      <div id="budgetModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
         <div class="modal-dialog modal-dialog-sm">
           <div class="modal-header">
             <div class="modal-title-row">
@@ -2464,7 +2560,7 @@
       </div>
 
       <!-- Data Retention & Archiving Modal -->
-      <div id="retentionModal" class="modal-overlay hidden">
+      <div id="retentionModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
         <div class="modal-dialog modal-dialog-sm">
           <div class="modal-header">
             <div class="modal-title-row">
@@ -2552,7 +2648,7 @@
       <!-- ===================================================================
          EXPORT FORMAT SELECTION MODAL (Excel / CSV)
          =================================================================== -->
-      <div id="exportFormatModal" class="modal-overlay hidden">
+      <div id="exportFormatModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
         <div class="modal-dialog modal-dialog-sm">
           <div class="modal-header">
             <div class="modal-title-row">
@@ -2690,7 +2786,7 @@
       <!-- ===================================================================
          1. NEW SINKING FUND / PROJECT MODAL
          =================================================================== -->
-      <div id="newProjectModal" class="modal-overlay hidden">
+      <div id="newProjectModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
         <div class="modal-dialog modal-dialog-sm">
           <div class="modal-header">
             <div class="modal-title-row">
@@ -3367,7 +3463,6 @@
                 <div id="projectReceiptThumbStrip" class="receipt-thumb-strip"></div>
                 <img
                   id="projectReceiptPreviewImg"
-                  src=""
                   alt="Receipt Preview"
                   class="hidden"
                 />
@@ -3746,7 +3841,7 @@
       <!-- ===================================================================
          1F. CLAIM RECEIVE METHOD MODAL (Record Repayment Channel Only)
          =================================================================== -->
-      <div id="claimReceiveModal" class="modal-overlay hidden">
+      <div id="claimReceiveModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
         <div class="modal-dialog modal-dialog-sm">
           <div class="modal-header">
             <div class="modal-title-row">
@@ -3811,7 +3906,7 @@
       <!-- ===================================================================
          2. BUDGET TOP-UP MODAL (Add Extra to Current Month)
          =================================================================== -->
-      <div id="topupBudgetModal" class="modal-overlay hidden">
+      <div id="topupBudgetModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
         <div class="modal-dialog modal-dialog-sm">
           <div class="modal-header">
             <div class="modal-title-row">
@@ -3904,7 +3999,7 @@
       <!-- ===================================================================
          3. DEDICATED SAFE CONFIRMATION MODAL
          =================================================================== -->
-      <div id="confirmActionModal" class="modal-overlay hidden">
+      <div id="confirmActionModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
         <div class="modal-dialog modal-dialog-sm">
           <div class="modal-header">
             <div class="modal-title-row">
@@ -3971,7 +4066,7 @@
       <div
         id="avatarLightboxModal"
         class="modal-overlay avatar-lightbox-modal hidden"
-      >
+       role="dialog" aria-modal="true">
         <div class="avatar-lightbox-backdrop" id="avatarLightboxBackdrop"></div>
         <div class="avatar-lightbox-container">
           <button
@@ -3984,7 +4079,6 @@
           <div class="avatar-lightbox-frame">
             <img
               id="avatarLightboxImg"
-              src=""
               alt="Enlarged Avatar"
               class="avatar-lightbox-img"
             />
@@ -4002,7 +4096,7 @@
       <div
         id="receiptLightboxModal"
         class="modal-overlay avatar-lightbox-modal receipt-lightbox-modal hidden"
-      >
+       role="dialog" aria-modal="true">
         <div
           class="avatar-lightbox-backdrop"
           id="receiptLightboxBackdrop"
@@ -4132,7 +4226,6 @@
             </button>
             <img
               id="receiptLightboxImg"
-              src=""
               alt="Receipt Full View"
               class="receipt-lightbox-img"
               draggable="false"
@@ -4393,7 +4486,7 @@
     </div>
 
     <!-- JSON Backup Export Scope Modal -->
-    <div id="jsonExportModal" class="modal-overlay hidden" aria-hidden="true">
+    <div id="jsonExportModal" class="modal-overlay hidden" aria-hidden="true" role="dialog" aria-modal="true">
       <div
         class="modal-card json-import-modal-card"
         role="dialog"
@@ -4490,7 +4583,7 @@
     </div>
 
     <!-- JSON Backup Import Confirmation Modal -->
-    <div id="jsonImportModal" class="modal-overlay hidden" aria-hidden="true">
+    <div id="jsonImportModal" class="modal-overlay hidden" aria-hidden="true" role="dialog" aria-modal="true">
       <div
         class="modal-card json-import-modal-card"
         role="dialog"

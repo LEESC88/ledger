@@ -57,7 +57,7 @@
 }
 
 .budget-period-badge {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
   padding: 2px 6px;
   background: var(--bg-input);
@@ -346,7 +346,7 @@
 }
 
 .cell-label {
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -644,7 +644,7 @@
 
 .version-badge {
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: var(--radius-full);
@@ -879,7 +879,7 @@
 }
 
 .status-card-label {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -978,6 +978,15 @@
   font-weight: 600;
 }
 
+:root .update-force-notice,
+[data-theme='light'] .update-force-notice {
+  color: #b45309;
+}
+
+[data-theme='dark'] .update-force-notice {
+  color: #fbbf24;
+}
+
 #inAppUpdateModal.is-force-update #closeInAppUpdateModalBtn,
 #inAppUpdateModal.is-force-update #cancelInAppUpdateBtn {
   display: none;
@@ -1073,7 +1082,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   color: var(--text-muted);
 }
 
@@ -1097,9 +1106,94 @@
   box-shadow: var(--shadow-float);
   z-index: 250;
   white-space: nowrap;
+  overflow: hidden;
   transition:
     opacity var(--transition-smooth),
     transform var(--transition-smooth);
+}
+
+.toast-countdown-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(148, 163, 184, 0.22);
+  pointer-events: none;
+}
+
+.toast-countdown-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--brand-cyan);
+  transform-origin: left center;
+  transition: width 100ms linear;
+}
+
+.budget-legend-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 6px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.budget-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.budget-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.legend-dot-recurring {
+  background: #6366f1;
+}
+
+.legend-dot-daily {
+  background: var(--brand-cyan);
+}
+
+.legend-dot-locked {
+  background: #f59e0b;
+}
+
+.title-with-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.info-tip-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--border-input);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.info-tip-badge:hover,
+.info-tip-badge:focus-visible {
+  color: var(--brand-cyan);
+  border-color: var(--brand-cyan);
 }
 
 .toast.hidden {
@@ -1203,7 +1297,7 @@
 
 .account-chip-btn .account-chip-name {
   font-family: var(--font-sans);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--text-secondary);
   text-align: center;
@@ -1265,7 +1359,7 @@
 }
 
 .net-worth-label {
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1384,7 +1478,7 @@
 }
 
 .wallet-flow-stats {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   color: var(--text-muted);
   font-family: var(--font-mono);
 }
@@ -1437,7 +1531,11 @@
   font-family: var(--font-mono);
   font-size: 0.88rem;
   font-weight: 700;
-  color: #f97316;
+  color: #c2410c;
+}
+
+[data-theme='dark'] .settings-streak-val {
+  color: #fb923c;
 }
 
 .badges-grid {
@@ -1484,13 +1582,13 @@
 }
 
 .badge-desc {
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   color: var(--text-muted);
   line-height: 1.2;
 }
 
 .badge-status {
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: var(--radius-full);
@@ -1800,12 +1898,16 @@
 }
 
 .export-format-badge {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 999px;
   background: rgba(15, 118, 110, 0.14);
-  color: #0f766e;
+  color: #0f5f59;
+}
+
+[data-theme='dark'] .export-format-badge {
+  color: #2dd4bf;
 }
 
 .export-format-desc {

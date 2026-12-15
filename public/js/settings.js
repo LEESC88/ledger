@@ -346,12 +346,7 @@ function renderAccountsCenter() {
   if (!elements.accountsWalletsList) return;
   const sym = state.currency || 'RM';
 
-  updateSpendingAccountsMonthOptions();
-
-  const selectedMonth =
-    state.selectedAccountsMonth === 'current'
-      ? getCurrentMonthKey()
-      : state.selectedAccountsMonth;
+  const selectedMonth = state.currentMonth || getCurrentMonthKey();
 
   // Filter records by selected month and expense type
   const matchingRecords = (state.records || []).filter((r) => {

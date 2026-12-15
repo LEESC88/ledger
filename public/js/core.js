@@ -7,7 +7,7 @@
  * ============================================================================
  */
 // Current Client Release Version
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.7.2';
 
 // Default BaaS Cloud Configuration (Decoded from safe payload, overridable by window.__ENV__)
 const SUPABASE_DEFAULT_CONFIG = {
@@ -847,8 +847,17 @@ function hasAnyOpenModal() {
   return modalEls.some((el) => el && !el.classList.contains('hidden'));
 }
 
+let lastFocusedBeforeModal = null;
+
 function pushModalHistoryState() {
   try {
+    if (
+      document.activeElement &&
+      document.activeElement !== document.body &&
+      !document.activeElement.closest('.modal-overlay')
+    ) {
+      lastFocusedBeforeModal = document.activeElement;
+    }
     if (!window.history.state?.ledgerModal) {
       window.history.pushState({ ledgerModal: true }, '');
     }
@@ -856,6 +865,15 @@ function pushModalHistoryState() {
 }
 
 function popModalHistoryIfCleared(fromPopState = false) {
+  if (!hasAnyOpenModal() && lastFocusedBeforeModal) {
+    const toRestore = lastFocusedBeforeModal;
+    lastFocusedBeforeModal = null;
+    try {
+      if (document.contains(toRestore) && typeof toRestore.focus === 'function') {
+        toRestore.focus({ preventScroll: true });
+      }
+    } catch (e) {}
+  }
   if (fromPopState) return;
   try {
     if (!hasAnyOpenModal() && window.history.state?.ledgerModal) {
@@ -979,6 +997,19 @@ function closeTopmostActiveModal(fromPopState = false) {
 }
 
 function initModalBackAndEscapeGuards() {
+  // Ensure every modal dialog has role="dialog", aria-modal="true", and aria-labelledby linked to its title
+  document.querySelectorAll('.modal-overlay').forEach((overlay, idx) => {
+    if (!overlay.getAttribute('role')) overlay.setAttribute('role', 'dialog');
+    if (!overlay.getAttribute('aria-modal')) overlay.setAttribute('aria-modal', 'true');
+    if (!overlay.getAttribute('aria-labelledby')) {
+      const titleEl = overlay.querySelector('.modal-title, h2, h3');
+      if (titleEl) {
+        if (!titleEl.id) titleEl.id = `${overlay.id || `modal_${idx}`}_title`;
+        overlay.setAttribute('aria-labelledby', titleEl.id);
+      }
+    }
+  });
+
   window.addEventListener('popstate', () => {
     if (isPoppingModalHistory) {
       isPoppingModalHistory = false;
@@ -1018,7 +1049,13 @@ function switchAppPage(pageName) {
   });
 
   elements.bottomNavItems.forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.navTarget === target);
+    const isActive = btn.dataset.navTarget === target;
+    btn.classList.toggle('active', isActive);
+    if (isActive) {
+      btn.setAttribute('aria-current', 'page');
+    } else {
+      btn.removeAttribute('aria-current');
+    }
   });
 
   closeProfileDropdown();
@@ -1117,11 +1154,25 @@ function fitKpiMiniValues() {
 window.addEventListener('resize', fitKpiMiniValues);
 
 /**
- * Display Floating Toast Notification (supports optional Undo/Action button)
+ * Display Floating Toast Notification (supports optional Undo/Action button,
+ * bottom countdown bar, and hover/focus pause-resume)
  */
 let toastTimeout;
+let toastPauseHandlers = null;
+
+function clearToastPauseHandlers() {
+  if (toastPauseHandlers && elements.toast) {
+    elements.toast.removeEventListener('mouseenter', toastPauseHandlers.pause);
+    elements.toast.removeEventListener('focusin', toastPauseHandlers.pause);
+    elements.toast.removeEventListener('mouseleave', toastPauseHandlers.resume);
+    elements.toast.removeEventListener('focusout', toastPauseHandlers.resume);
+  }
+  toastPauseHandlers = null;
+}
+
 function showToast(message, isError = false, options = null) {
   clearTimeout(toastTimeout);
+  clearToastPauseHandlers();
   elements.toastMessage.textContent = message;
   elements.toast.classList.remove('hidden');
   if (isError) {
@@ -1131,19 +1182,29 @@ function showToast(message, isError = false, options = null) {
   }
 
   const actionBtn = document.getElementById('toastActionBtn');
+  const countdownBar = document.getElementById('toastCountdownBar');
+  const countdownFill = document.getElementById('toastCountdownFill');
+  const hasAction = Boolean(
+    options && options.actionText && typeof options.onAction === 'function',
+  );
+
+  const hideToast = () => {
+    clearTimeout(toastTimeout);
+    clearToastPauseHandlers();
+    elements.toast.classList.add('hidden');
+    if (countdownBar) countdownBar.classList.add('hidden');
+    if (actionBtn) {
+      actionBtn.classList.add('hidden');
+      actionBtn.onclick = null;
+    }
+  };
+
   if (actionBtn) {
-    if (
-      options &&
-      options.actionText &&
-      typeof options.onAction === 'function'
-    ) {
+    if (hasAction) {
       actionBtn.textContent = options.actionText;
       actionBtn.classList.remove('hidden');
       actionBtn.onclick = () => {
-        clearTimeout(toastTimeout);
-        actionBtn.classList.add('hidden');
-        actionBtn.onclick = null;
-        elements.toast.classList.add('hidden');
+        hideToast();
         options.onAction();
       };
     } else {
@@ -1152,19 +1213,85 @@ function showToast(message, isError = false, options = null) {
     }
   }
 
-  const duration =
+  const totalDuration =
     options && Number(options.duration) > 0 ? Number(options.duration) : 2600;
-  toastTimeout = setTimeout(() => {
-    elements.toast.classList.add('hidden');
-    if (actionBtn) {
-      actionBtn.classList.add('hidden');
-      actionBtn.onclick = null;
+  let remainingMs = totalDuration;
+  let startedAt = Date.now();
+  let isPaused = false;
+
+  const startBarAnimation = (ms) => {
+    if (!countdownBar || !countdownFill) return;
+    if (!hasAction || !options?.showCountdown) {
+      countdownBar.classList.add('hidden');
+      return;
     }
-  }, duration);
+    countdownBar.classList.remove('hidden');
+    const startPct = Math.max(0, Math.min(100, (ms / totalDuration) * 100));
+    countdownFill.style.transition = 'none';
+    countdownFill.style.width = `${startPct}%`;
+    // Force reflow so transition animates smoothly from startPct to 0%
+    void countdownFill.offsetWidth;
+    countdownFill.style.transition = `width ${Math.max(50, ms)}ms linear`;
+    countdownFill.style.width = '0%';
+  };
+
+  const scheduleDismiss = (ms) => {
+    clearTimeout(toastTimeout);
+    startedAt = Date.now();
+    startBarAnimation(ms);
+    toastTimeout = setTimeout(() => {
+      hideToast();
+      if (typeof options?.onTimeout === 'function') {
+        options.onTimeout();
+      }
+    }, ms);
+  };
+
+  if (hasAction && options?.pauseOnHover) {
+    const pause = () => {
+      if (isPaused) return;
+      isPaused = true;
+      clearTimeout(toastTimeout);
+      const elapsed = Date.now() - startedAt;
+      remainingMs = Math.max(200, remainingMs - elapsed);
+      if (countdownFill) {
+        const pct = Math.max(
+          0,
+          Math.min(100, (remainingMs / totalDuration) * 100),
+        );
+        countdownFill.style.transition = 'none';
+        countdownFill.style.width = `${pct}%`;
+      }
+      if (typeof options?.onPause === 'function') {
+        options.onPause(remainingMs);
+      }
+    };
+    const resume = () => {
+      if (!isPaused) return;
+      if (
+        elements.toast?.matches(':hover') ||
+        elements.toast?.contains(document.activeElement)
+      ) {
+        return;
+      }
+      isPaused = false;
+      scheduleDismiss(remainingMs);
+      if (typeof options?.onResume === 'function') {
+        options.onResume(remainingMs);
+      }
+    };
+    toastPauseHandlers = { pause, resume };
+    elements.toast.addEventListener('mouseenter', pause);
+    elements.toast.addEventListener('focusin', pause);
+    elements.toast.addEventListener('mouseleave', resume);
+    elements.toast.addEventListener('focusout', resume);
+  }
+
+  scheduleDismiss(remainingMs);
 }
 
 /**
- * Shared 4-Second Undoable Delete Coordinator (Works across Records, Projects, Claims, Recurring & Budget Top-Ups)
+ * Shared 5-Second Undoable Delete Coordinator (with countdown bar + hover/focus pause)
  */
 let activeGlobalUndoJob = null;
 
@@ -1186,26 +1313,41 @@ function scheduleUndoableDelete({
   undoMessage,
   onUndo,
   onCommit,
-  duration = 4000,
+  duration = 5000,
 }) {
   flushGlobalUndoDelete();
   const jobId = `undo_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  const timer = setTimeout(() => {
-    if (activeGlobalUndoJob && activeGlobalUndoJob.id === jobId) {
-      activeGlobalUndoJob = null;
-      try {
-        onCommit?.();
-      } catch (err) {
-        console.warn('scheduleUndoableDelete commit warning:', err);
-      }
-    }
-  }, duration);
 
-  activeGlobalUndoJob = { id: jobId, timer, onCommit };
+  const armCommitTimer = (ms) =>
+    setTimeout(() => {
+      if (activeGlobalUndoJob && activeGlobalUndoJob.id === jobId) {
+        activeGlobalUndoJob = null;
+        try {
+          onCommit?.();
+        } catch (err) {
+          console.warn('scheduleUndoableDelete commit warning:', err);
+        }
+      }
+    }, ms);
+
+  activeGlobalUndoJob = { id: jobId, timer: armCommitTimer(duration), onCommit };
 
   showToast(message, false, {
     actionText: typeof t === 'function' ? t('btn_undo') : 'Undo',
     duration,
+    showCountdown: true,
+    pauseOnHover: true,
+    onPause: () => {
+      if (activeGlobalUndoJob && activeGlobalUndoJob.id === jobId) {
+        clearTimeout(activeGlobalUndoJob.timer);
+      }
+    },
+    onResume: (remainingMs) => {
+      if (activeGlobalUndoJob && activeGlobalUndoJob.id === jobId) {
+        clearTimeout(activeGlobalUndoJob.timer);
+        activeGlobalUndoJob.timer = armCommitTimer(remainingMs);
+      }
+    },
     onAction: () => {
       if (!activeGlobalUndoJob || activeGlobalUndoJob.id !== jobId) return;
       clearTimeout(activeGlobalUndoJob.timer);

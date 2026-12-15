@@ -218,6 +218,13 @@ function renderBudgetTracker() {
     );
   }
 
+  const budgetBarTrack = document.getElementById('budgetBarTrack');
+  if (budgetBarTrack) {
+    const ariaPct = Math.max(0, Math.min(100, Math.round(percentage)));
+    budgetBarTrack.setAttribute('aria-valuenow', String(ariaPct));
+    budgetBarTrack.setAttribute('aria-valuetext', `${Math.round(percentage)}%`);
+  }
+
   elements.budgetPctVal?.classList.remove('text-warning', 'text-danger');
   elements.budgetRemainingLabel?.classList.remove(
     'text-warning',

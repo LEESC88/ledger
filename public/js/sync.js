@@ -272,7 +272,9 @@ function updateSyncStatusUI() {
   if (state.isSyncing) {
     elements.syncStatusPill.className = 'sync-status-pill sync-pill-syncing';
     elements.syncSpinnerIcon?.classList.remove('hidden');
-    elements.syncStatusText.textContent = `${t('sync_syncing')} (${pendingCount})`;
+    const label = `${t('sync_syncing')} (${pendingCount})`;
+    elements.syncStatusText.textContent = label;
+    elements.syncStatusPill.setAttribute('aria-label', label);
     return;
   }
 
@@ -280,16 +282,22 @@ function updateSyncStatusUI() {
 
   if (!state.isOnline) {
     elements.syncStatusPill.className = 'sync-status-pill sync-pill-offline';
-    elements.syncStatusText.textContent =
+    const label =
       pendingCount > 0
         ? `${t('sync_offline')} (${pendingCount})`
         : t('sync_offline');
+    elements.syncStatusText.textContent = label;
+    elements.syncStatusPill.setAttribute('aria-label', label);
   } else if (pendingCount > 0) {
     elements.syncStatusPill.className = 'sync-status-pill sync-pill-offline';
-    elements.syncStatusText.textContent = `${pendingCount} Pending`;
+    const label = `${pendingCount} Pending`;
+    elements.syncStatusText.textContent = label;
+    elements.syncStatusPill.setAttribute('aria-label', label);
   } else {
     elements.syncStatusPill.className = 'sync-status-pill sync-pill-online';
-    elements.syncStatusText.textContent = t('sync_synced');
+    const label = t('sync_synced');
+    elements.syncStatusText.textContent = label;
+    elements.syncStatusPill.setAttribute('aria-label', label);
   }
 }
 

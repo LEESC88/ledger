@@ -1,8 +1,8 @@
 {
-  "version": "1.7.1",
+  "version": "1.7.2",
   "minSupportedVersion": "1.5.8",
   "forceUpdate": false,
-  "releaseDate": "2026-12-14",
+  "releaseDate": "2026-12-15",
   "apkUrl": "https://github.com/LEESC88/ledger/releases/latest/download/MonetaX.apk",
-  "notes": "MonetaX v1.7.1: Fixed first-time receipt photo upload failures (up to 2 automatic retries with JWT/401 session refresh + Promise.all concurrent multi-image upload + in-flight preview protection), restored 0ms true optimistic transaction saving without blocking full reloads, added lazy dirty-view rendering across tabs, and automatic localReceipts Base64 cache cleanup after cloud upload."
+  "notes": "MonetaX v1.7.2: Comprehensive UI/UX & Accessibility polish — lifted all tiny UI labels to >= 0.72rem, fixed light-mode WCAG AA contrast, decluttered mobile top bar with >= 40px touch targets, added 3-color budget progress legend & tappable ? help tooltips, upgraded Undo snackbar to 5s with countdown bar & hover/focus pause, unified Analytics month filter, added keyboard-accessible ledger rows, modal ARIA/focus restore & inline amount validation, narrowed privacy blur to amount nodes, pinned Top-4 frequent expense categories, and split Settings into 3 clean cards."
 }

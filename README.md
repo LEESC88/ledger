@@ -34,12 +34,13 @@ Install and run **MonetaX** directly on your Android phone without needing to ho
 
 ---
 
-## What's New in v1.7.1 (First-Upload Reliability Fix, 0ms Optimistic Saving & Lazy Tab Rendering)
+## What's New in v1.7.2 (UI/UX Readability, Mobile Ergonomics, Accessibility & Settings Polish)
 
-* **First-Time Receipt Upload Reliability ([public/js/records.js](public/js/records.js) & [public/js/sync.js](public/js/sync.js))**: Added automatic retry (up to 2 retries with progressive backoff and automatic `refreshSession()` on `JWT` / `401` / `403` errors) in `uploadSingleReceiptDataUrl`, upgraded `uploadReceiptToCloud` to concurrent `Promise.all` uploads, and protected in-flight `data:image/` previews from being overwritten by server `null` values during refresh.
-* **0ms True Optimistic Transaction Entry ([public/js/records.js](public/js/records.js))**: Refactored `handleRecordSubmit` to insert optimistic records and close the modal immediately (< 50ms) using local `LedgerDomain` metrics, while persisting to cloud, swapping real IDs, and uploading photos asynchronously in the background—eliminating blocking post-save full reloads.
-* **Lazy Dirty-View Rendering & Lean Local Cache ([public/js/core.js](public/js/core.js), [public/js/sync.js](public/js/sync.js) & [public/js/records.js](public/js/records.js))**: Introduced `state.dirtyViews` / `markViewsDirty()` so transaction updates only re-render the active tab (skipping off-screen Chart.js rebuilds until tab switch), and added `cleanupLocalReceiptCache()` to purge temporary Base64 entries from `localStorage` immediately after cloud upload succeeds.
-* **v1.7.0 & Earlier Foundation**: Full JSON Backup & Restore with scope selection & rollback safety, multi-image receipt vault (up to 5 photos + gallery Lightbox & offline photo retry queue), Installment Recurring mode with one-tap quick log, bidirectional Sinking Fund <-> Daily Ledger sync, inline safe `+`/`-`/`=` expression bar, mobile-first collapsible filter bar, and global 4-second Undo.
+* **Readability, Light-Mode Contrast & Mobile Header Ergonomics ([public/css/base.css](public/css/base.css), [public/css/ledger.css](public/css/ledger.css), [public/css/analytics-settings.css](public/css/analytics-settings.css))**: Enabled pinch-to-zoom on mobile, lifted all sub-11px UI labels to `>= 0.72rem`, fixed light-mode WCAG AA contrast (`>= 4.5:1`), decluttered the `<= 640px` header by hiding the redundant avatar dropdown, enlarged header touch targets to `>= 40×40px`, and added dynamic `aria-label` on the mobile sync indicator.
+* **5-Second Pauseable Undo, 3-Color Budget Legend & Tappable Help Tips ([public/js/core.js](public/js/core.js), [public/js/analytics.js](public/js/analytics.js), [public/index.html](public/index.html))**: Extended the global delete Undo window to `5000ms` with a bottom countdown bar and hover/focus pause-resume; added a 3-color legend (`Recurring · Daily Spent · Locked Funds`) + `role="progressbar"` on the monthly budget bar; added tappable `?` help badges beside Sinking Funds, Recurring, Claims, and Budget headers.
+* **Keyboard Accessibility, Unified Analytics Filter & Inline Validation ([public/js/records.js](public/js/records.js), [public/js/core.js](public/js/core.js), [public/js/settings.js](public/js/settings.js))**: Made ledger rows keyboard-editable (`tabindex="0"` + `Enter`/`Space`), converted receipt badges to native `<button>` elements, added `role="dialog" aria-modal="true" aria-labelledby` + focus restoration across all 13 modals, unified Analytics spending breakdown under the top-bar `#monthFilter`, and added inline `role="alert"` validation on `#inputAmount`.
+* **Fine-Grained Privacy Blur, Frequent Categories & 3-Card Settings ([public/css/base.css](public/css/base.css), [public/js/records.js](public/js/records.js), [public/index.html](public/index.html))**: Narrowed privacy blur on project & claim cards to numeric amounts only (keeping card titles readable), pinned the Top-4 most frequently used expense categories in the create modal, split Settings into 3 clean cards (`Appearance & Preferences`, `Data & Backup`, `About & Account`), synced `aria-current="page"`, added `prefers-reduced-motion` support, and removed empty `src=""` attributes.
+* **v1.7.1 & Earlier Foundation**: Automatic receipt upload retries + `refreshSession` + `Promise.all` concurrency, 0ms true optimistic saving, lazy dirty-view rendering, full JSON Backup & Restore, multi-image receipt vault, Installment Recurring mode, and bidirectional Sinking Fund <-> Daily Ledger sync.
 
 ---
 
@@ -80,7 +81,7 @@ MonetaX follows a clean **Three-Tier Local-First + Dual-Track Persistence** arch
    * **Dual-Source OTA Engine (`public/js/updater.js`)**: Parallel polling against GitHub Releases API and `version.json` with unified `forceUpdate` / `minSupportedVersion` policy evaluation, real-time download progress bridge, and package installer invocation.
    * **Modular Responsive SPA (`4 CSS + 13 Vanilla ES2022 JS/MJS`)**: Zero-virtual-DOM modular architecture (`LedgerDomain` ESM, `LedgerStore` Ports & Adapters, standalone `recurring.js` & `backup.js`), 360° Anti-Peeking privacy mode, Chart.js 4 visual analytics, unified 5-sheet Excel (`.xlsx`) & CSV report exporter, and bilingual i18n (`zh-CN`, `en`).
    * **Local-First Sync Coordinator (`public/js/sync.js`)**: Instant optimistic CRUD with unified offline draft, `metaQueue` auto-replay, pending photo retry queue, and dirty-flag sync for Records, Projects, Recurring Items, Split Claims, and offline `data:image/` receipts.
-   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.7.1`) and resilient local vault with offline replay queues.
+   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.7.2`) and resilient local vault with offline replay queues.
 
 2. **Server Gateway & Cloud Sync Control Layer (服务网关与云同步控制层)**
    * **Release Manifest & Signing**: `version.json` endpoint coupled with CI `[FORCE]` / `[MIN:...]` policy tags and production V1/V2 keystore signatures.
@@ -206,11 +207,12 @@ cd android
 
 ## 🇨🇳 中文文档 (Chinese Documentation)
 
-### v1.7.1 最新版本亮点
-* **根治首次传图失败 (`public/js/records.js` + `sync.js`)**：`uploadSingleReceiptDataUrl` 新增失败告警日志与最多 2 次自动重试（遇到 `JWT`/`401`/`403` 自动执行 `refreshSession()` 后退避重试）；`uploadReceiptToCloud` 升级为 `Promise.all` 多图并发上传；`loadRecords` 合并服务端数据时保护上传中的本地预览不被 `null` 覆盖。
-* **0ms 真乐观极速记账 (`public/js/records.js`)**：提交表单后 0ms 立即插入乐观记录、关闭弹窗并以 `LedgerDomain` 本地秒算刷新当前页，后台静默完成云端落库、真实 ID 回填与图片上传，彻底移除记账后阻塞界面的全量 `loadRecords()` / `loadSummary()`。
-* **按需懒渲染与本地缓存瘦身 (`public/js/core.js` + `sync.js` + `records.js`)**：新增 `state.dirtyViews` 与 `markViewsDirty()`，记账时只重绘当前激活页（跳过后台隐藏页的 Chart.js 重建），切换底部 Tab 时按需刷新；图片成功上云后通过 `cleanupLocalReceiptCache()` 自动清理 `localReceipts` 中的临时 Base64，防止 `localStorage` 膨胀。
-* **v1.7.0 及前期基石**：全量 JSON 备份与安全还原、最多 5 张多图收据金库与弱网照片补传队列、分期周期模式与一键快捷记账、专款与总账双向同步、安全白名单 `+`/`-`/`=` 算式计算条、移动端可折叠筛选栏与全局 4 秒撤销。
+### v1.7.2 最新版本亮点
+* **可读性、浅色对比度与移动端顶栏减负 (`base.css` + `ledger.css` + `analytics-settings.css`)**：放开移动端双指缩放，全站低于 `11px` 的功能标签统一提级至 `>= 0.72rem`；修复浅色模式 3 处低对比度至 WCAG AA `>= 4.5:1`；`<= 640px` 隐藏顶栏冗余头像下拉、放大按钮触控区至 `>= 40×40px` 并补齐同步圆点动态 `aria-label`。
+* **5 秒可暂停撤销条、预算三色图例与标题 `?` 说明 (`core.js` + `analytics.js` + `index.html`)**：全局删除撤销窗口延长至 5 秒，支持底部倒计时进度条与悬停/聚焦暂停；预算进度条补充「固定周期 · 日常已用 · 锁定专款」三色图例与 `role="progressbar"`；专款、周期、分账及预算标题旁新增桌面悬停 + 手机点按双支持的 `?` 说明徽章。
+* **无障碍交互、统一月份口径与金额内联校验 (`records.js` + `core.js` + `settings.js`)**：账单行支持 `Tab` + `Enter`/`Space` 键盘编辑，票据徽章改为原生 `<button>`；全站 13 个弹窗补齐 `role="dialog" aria-modal="true" aria-labelledby` 与关闭焦点归还；移除分析页重复月份下拉框统一跟随顶栏 `#monthFilter`；金额输入框新增 `role="alert"` 内联错误提示。
+* **隐私细粒度模糊、高频分类置顶与设置页三卡拆分 (`base.css` + `records.js` + `index.html`)**：专款与代垫卡片隐私模式仅模糊金额节点、保留标题可读；支出分类网格自动置顶历史常用 Top 4；设置页拆分为「外观偏好」「数据与备份」「关于与账号」三张独立卡片；补齐 `aria-current="page"`、`prefers-reduced-motion` 并清理 7 处空 `<img src="">`。
+* **v1.7.1 及前期基石**：首次传图自动重试 + `refreshSession` + `Promise.all` 并发上传、0ms 真乐观记账、按需懒渲染、全量 JSON 备份还原、多图收据金库、分期周期模式与专款总账双向同步。
 
 ### 📖 目录
 1. [项目愿景与设计哲学](#-1-项目愿景与设计哲学)
@@ -262,7 +264,7 @@ MonetaX 整体遵循 **“三层拓扑 · 本地优先 · 存储双轨 · 零延
    * **Android 原生容器 (`Capacitor 6`)**：托管原生 WebView，封装 `com.leesc88.ledger://oauth` 深度链接唤醒、原生 `FileProvider` 分享 Intent（支持 XLSX / CSV / ZIP / 收据原图）及 `NativeUpdater` 原生安装器桥接（仅允许 HTTPS 与受信任白名单域名）。
    * **模块化响应式 SPA (`4 CSS + 13 Vanilla ES2022 JS/MJS`)**：零虚拟 DOM 轻量架构，拆分为账单、专款、周期固定 (`recurring.js`)、JSON 备份还原 (`backup.js`)、代垫、分析与设置等模块；支持 360° 防窥私密模式、Chart.js 4 图表、统一 5 工作表 Excel (`.xlsx`) & CSV 导出与中英双语字典。
    * **纯金融计算域 (`LedgerDomain · public/js/domain.mjs`)**：零 DOM 原生 ES Module，集中承载双段月度预算池、月度汇总、连续打卡、AA 分账、专款进度、分期计算、安全算式解析、多图协议与备份校验，配套 Vitest 单元测试。
-   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.7.1`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.7.1`）、`localStorage` 首帧秒开、离线重放队列、弱网照片补传队列与脏标记回推，弱网断网不丢改。
+   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.7.2`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.7.2`）、`localStorage` 首帧秒开、离线重放队列、弱网照片补传队列与脏标记回推，弱网断网不丢改。
 
 2. **Supabase 云端主通道 (`Supabase Cloud Primary Tier`)**：
    * **身份与元数据 (`Google OAuth PKCE + user_metadata`)**：会话自动恢复，云端同步周期项目、代垫期限、预算追加与个人偏好设置。

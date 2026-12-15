@@ -239,7 +239,7 @@ function renderClaimCardHtml(claim) {
         <div class="claim-card-header">
           <div>
             <h4 class="claim-title-text">${escapeHtml(claim.title)}${tfBadgeHtml}</h4>
-            <span style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(claim.date || '')} · ${isZh ? '我自己消费' : 'My Share'}: ${sym} ${formatNumber(myShare)}${progressText ? ` · ${progressText}` : ''}</span>
+            <span style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(claim.date || '')} · <span class="claim-meta-amount">${isZh ? '我自己消费' : 'My Share'}: ${sym} ${formatNumber(myShare)}</span>${progressText ? ` · ${progressText}` : ''}</span>
           </div>
           <div style="display: flex; align-items: center; gap: 8px;">
             <span class="claim-total-badge">${isZh ? '垫付总额' : 'Advanced'}: ${sym} ${formatNumber(totalAmount - myShare)}</span>

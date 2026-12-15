@@ -254,7 +254,7 @@ body {
   border-radius: var(--radius-full);
   background: var(--brand-cyan-subtle);
   color: var(--brand-cyan);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -465,8 +465,13 @@ body.privacy-active #totalNetWorthValue,
 body.privacy-active #claimsPendingTotalVal,
 body.privacy-active #recurringMonthlyTotalVal,
 body.privacy-active .topup-history-amount,
-body.privacy-active .project-card,
-body.privacy-active .claim-card,
+body.privacy-active .project-card .project-progress-spent,
+body.privacy-active .project-card .project-outcome-pill,
+body.privacy-active .project-card .mono-amount,
+body.privacy-active .claim-card .claim-total-badge,
+body.privacy-active .claim-card .claim-meta-amount,
+body.privacy-active .claim-card .claim-friend-amount,
+body.privacy-active .claim-card .mono-amount,
 body.privacy-active #dailyTrendChart,
 body.privacy-active #categoryChart {
   filter: blur(5.5px);
@@ -500,8 +505,13 @@ body.privacy-active #totalNetWorthValue:hover,
 body.privacy-active #claimsPendingTotalVal:hover,
 body.privacy-active #recurringMonthlyTotalVal:hover,
 body.privacy-active .topup-history-amount:hover,
-body.privacy-active .project-card:hover,
-body.privacy-active .claim-card:hover,
+body.privacy-active .project-card .project-progress-spent:hover,
+body.privacy-active .project-card .project-outcome-pill:hover,
+body.privacy-active .project-card .mono-amount:hover,
+body.privacy-active .claim-card .claim-total-badge:hover,
+body.privacy-active .claim-card .claim-meta-amount:hover,
+body.privacy-active .claim-card .claim-friend-amount:hover,
+body.privacy-active .claim-card .mono-amount:hover,
 body.privacy-active #dailyTrendChart:hover,
 body.privacy-active #categoryChart:hover {
   filter: blur(0);
@@ -517,7 +527,7 @@ body.privacy-active #categoryChart:hover {
   border-radius: var(--radius-full);
   padding: 4px 9px;
   font-family: var(--font-sans);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
   line-height: 1;
@@ -714,7 +724,7 @@ body.privacy-active #categoryChart:hover {
   gap: 3px;
   color: var(--text-muted);
   font-family: var(--font-sans);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
   transition: color var(--transition-quick);
@@ -736,7 +746,7 @@ body.privacy-active #categoryChart:hover {
   gap: 2px;
   color: var(--brand-cyan);
   font-family: var(--font-sans);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
   margin-top: -16px;
@@ -757,4 +767,40 @@ body.privacy-active #categoryChart:hover {
 
 .bottom-nav-create-fab:active .fab-circle {
   transform: scale(0.94);
+}
+
+/* Global Keyboard Focus Ring & Inline Form Validation (A11y F4 & F9) */
+:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.input-inline-error {
+  margin: 6px 2px 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--expense-rose);
+  line-height: 1.35;
+}
+
+.clean-amount-box:has(.amount-input[aria-invalid='true']) {
+  border-color: var(--expense-rose);
+  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.2);
+}
+
+button.badge-receipt-photo,
+button.badge-receipt-archived {
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

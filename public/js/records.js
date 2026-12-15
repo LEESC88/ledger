@@ -26,7 +26,16 @@ function openCreateModal() {
   }
 
   // Clear Form Fields
-  if (elements.inputAmount) elements.inputAmount.value = '';
+  if (elements.inputAmount) {
+    elements.inputAmount.value = '';
+    elements.inputAmount.removeAttribute('aria-invalid');
+    elements.inputAmount.removeAttribute('aria-describedby');
+  }
+  const amountErrEl = document.getElementById('amountValidationError');
+  if (amountErrEl) {
+    amountErrEl.textContent = '';
+    amountErrEl.classList.add('hidden');
+  }
   if (elements.inputNote) elements.inputNote.value = '';
   if (elements.inputDate) {
     elements.inputDate.value = getLocalDateString();
@@ -274,8 +283,27 @@ function initBottomSheetGestures() {
  * Render Visual Category Grid inside Create Modal
  */
 function renderCategoryGrid(type) {
-  const list = CATEGORIES[type] || [];
+  const baseList = CATEGORIES[type] || [];
   if (!elements.selectCategory) return;
+
+  // Pin Top-4 most frequently used expense categories to the front (F10)
+  let list = baseList;
+  if (type === 'expense' && Array.isArray(state.records) && state.records.length > 0) {
+    const freqMap = new Map();
+    state.records.forEach((r) => {
+      if (r && r.type !== 'income' && r.category) {
+        freqMap.set(r.category, (freqMap.get(r.category) || 0) + 1);
+      }
+    });
+    const top4 = baseList
+      .filter((cat) => (freqMap.get(cat) || 0) > 0)
+      .sort((a, b) => (freqMap.get(b) || 0) - (freqMap.get(a) || 0))
+      .slice(0, 4);
+    if (top4.length > 0) {
+      const topSet = new Set(top4);
+      list = [...top4, ...baseList.filter((cat) => !topSet.has(cat))];
+    }
+  }
 
   const currentVal = elements.selectCategory.value;
   elements.selectCategory.innerHTML = list
@@ -508,21 +536,21 @@ function renderRecordRowHtml(record, sym, showFlatDate = false) {
 
   let receiptBadgeHtml = '';
   if (record.image_archived || record.image_url === 'archived') {
-    receiptBadgeHtml = `<span class="badge-receipt-archived" onclick="event.stopPropagation(); openReceiptLightboxByRecordId('${record.id}')" title="${escapeHtml(t('receipt_archived_toast'))}">${SVG_ICONS.archive}<span>${escapeHtml(t('receipt_archived_tag'))}</span></span>`;
+    receiptBadgeHtml = `<button type="button" class="badge-receipt-archived" onclick="event.stopPropagation(); openReceiptLightboxByRecordId('${record.id}')" title="${escapeHtml(t('receipt_archived_toast'))}" aria-label="${escapeHtml(t('receipt_archived_toast'))}">${SVG_ICONS.archive}<span>${escapeHtml(t('receipt_archived_tag'))}</span></button>`;
   } else if (record.image_url) {
     const imgCount = parseReceiptImageUrls(record.image_url).length;
     const countHtml =
       imgCount > 1
         ? `<span class="receipt-count-badge">×${imgCount}</span>`
         : '';
-    receiptBadgeHtml = `<span class="badge-receipt-photo" onclick="event.stopPropagation(); openReceiptLightboxByRecordId('${record.id}')" title="${escapeHtml(t('view_receipt'))}">${SVG_ICONS.receipt}${countHtml}</span>`;
+    receiptBadgeHtml = `<button type="button" class="badge-receipt-photo" onclick="event.stopPropagation(); openReceiptLightboxByRecordId('${record.id}')" title="${escapeHtml(t('view_receipt'))}" aria-label="${escapeHtml(t('view_receipt'))}">${SVG_ICONS.receipt}${countHtml}</button>`;
   }
 
   const editTooltip =
     state.lang === 'zh' ? '点击编辑账单' : 'Click to edit transaction';
 
   return `
-    <tr data-id="${record.id}" class="record-row ${isDraft ? 'row-draft' : ''} ${showFlatDate ? 'flat-sort-row' : ''}" onclick="openEditRecordModal('${record.id}')" title="${editTooltip}">
+    <tr data-id="${record.id}" tabindex="0" class="record-row ${isDraft ? 'row-draft' : ''} ${showFlatDate ? 'flat-sort-row' : ''}" onclick="openEditRecordModal('${record.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openEditRecordModal('${record.id}');}" title="${editTooltip}">
       <td class="col-date">${escapeHtml(record.date)}${draftBadge}</td>
       <td class="col-category">
         <span class="category-tag">
@@ -1169,15 +1197,37 @@ async function handleRecordSubmit(e) {
   const date = elements.inputDate.value;
   const note = elements.inputNote.value.trim() || undefined;
 
+  const amountErrEl = document.getElementById('amountValidationError');
+  const clearInlineAmountErr = () => {
+    elements.inputAmount?.removeAttribute('aria-invalid');
+    elements.inputAmount?.removeAttribute('aria-describedby');
+    if (amountErrEl) {
+      amountErrEl.textContent = '';
+      amountErrEl.classList.add('hidden');
+    }
+  };
+
   if (!amount || amount <= 0) {
-    showToast(
+    const msg =
       state.lang === 'zh'
         ? '请输入大于 0 的金额'
-        : 'Please enter an amount greater than 0',
-      true,
-    );
+        : 'Please enter an amount greater than 0';
+    if (elements.inputAmount) {
+      elements.inputAmount.setAttribute('aria-invalid', 'true');
+      elements.inputAmount.setAttribute(
+        'aria-describedby',
+        'amountValidationError',
+      );
+      elements.inputAmount.focus();
+    }
+    if (amountErrEl) {
+      amountErrEl.textContent = msg;
+      amountErrEl.classList.remove('hidden');
+    }
+    showToast(msg, true);
     return;
   }
+  clearInlineAmountErr();
 
   if (!date) {
     showToast(

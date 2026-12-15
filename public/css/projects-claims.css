@@ -948,7 +948,7 @@
 }
 
 .edit-claim-autocalc-tag {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: var(--radius-full);
@@ -969,7 +969,7 @@
   align-items: center;
   padding: 2px 7px;
   border-radius: var(--radius-full);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   background: var(--brand-cyan-subtle);
   color: var(--brand-cyan);
@@ -1530,7 +1530,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
@@ -1542,7 +1542,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;

@@ -20,6 +20,18 @@ async function init() {
     });
   });
 
+  // Delegated tap-to-show explanation for all ? info-tip badges (mobile + desktop)
+  document.addEventListener('click', (e) => {
+    const tipBtn = e.target?.closest?.('.info-tip-badge');
+    if (!tipBtn) return;
+    e.stopPropagation();
+    const key = tipBtn.getAttribute('data-tip-i18n');
+    const msg = (key && typeof t === 'function' ? t(key) : '') || tipBtn.getAttribute('title') || '';
+    if (msg && typeof showToast === 'function') {
+      showToast(msg, false, { duration: 4200 });
+    }
+  });
+
   // 2. Create Modal Triggers
   elements.openCreateModalBtn?.addEventListener('click', openCreateModal);
   elements.desktopCreateBtn?.addEventListener('click', openCreateModal);
@@ -92,6 +104,9 @@ async function init() {
     renderTable();
     renderClaims();
     updateDailySpendingTrend();
+    if (typeof renderAccountsCenter === 'function') {
+      renderAccountsCenter();
+    }
   });
 
   // 9. Search Input and Clear Button
@@ -161,10 +176,17 @@ async function init() {
     }
   });
 
-  // Monthly Spending by Account Month Filter
-  elements.spendingAccountsMonthFilter?.addEventListener('change', (e) => {
-    state.selectedAccountsMonth = e.target.value;
-    renderAccountsCenter();
+  // Clear inline amount error as soon as user edits the amount input
+  elements.inputAmount?.addEventListener('input', () => {
+    if (elements.inputAmount.getAttribute('aria-invalid') === 'true') {
+      elements.inputAmount.removeAttribute('aria-invalid');
+      elements.inputAmount.removeAttribute('aria-describedby');
+      const errEl = document.getElementById('amountValidationError');
+      if (errEl) {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+      }
+    }
   });
 
   // Avatar Lightbox Preview Click Listeners
