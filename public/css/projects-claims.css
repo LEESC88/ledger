@@ -1497,24 +1497,11 @@
 }
 
 .budget-bar-locked {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  position: relative;
   height: 100%;
-  max-width: 100%;
-  background: repeating-linear-gradient(
-    -45deg,
-    rgba(245, 158, 11, 0.25),
-    rgba(245, 158, 11, 0.25) 6px,
-    rgba(245, 158, 11, 0.45) 6px,
-    rgba(245, 158, 11, 0.45) 12px
-  );
-  border-left: 2px dashed #f59e0b;
-  border-radius: 0 var(--radius-full) var(--radius-full) 0;
-  transition: width 0.3s ease;
-  pointer-events: none;
-  z-index: 1;
+  background: #f59e0b;
+  transition: width 0.25s ease;
+  flex-shrink: 0;
 }
 
 .budget-formula-row {
@@ -2054,9 +2041,47 @@ html.has-auth-session #appLayout {
 
 .budget-bar-recurring {
   height: 100%;
-  background: #6366f1;
+  background: #0ea5e9;
   transition: width 0.25s ease;
   flex-shrink: 0;
+}
+
+.budget-funds-dot.is-topup-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+}
+
+.budget-funds-count-pill.is-topup-pill {
+  background: rgba(245, 158, 11, 0.14);
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.32);
+}
+
+[data-theme='dark'] .budget-funds-count-pill.is-topup-pill {
+  color: #fbbf24;
+}
+
+.budget-fund-bar-fill.is-topup-bar {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+.project-badge-timeframe.is-topup-tag {
+  background: rgba(245, 158, 11, 0.14);
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+[data-theme='dark'] .project-badge-timeframe.is-topup-tag {
+  color: #fbbf24;
+}
+
+.project-budget-toggle-card.is-monthly-topup {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.project-card.is-monthly-topup .project-progress-bar-fill {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
 }
 
 .budget-bar-track-dual .budget-bar-fill {

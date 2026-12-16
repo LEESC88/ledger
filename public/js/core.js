@@ -7,7 +7,7 @@
  * ============================================================================
  */
 // Current Client Release Version
-const APP_VERSION = '1.7.2';
+const APP_VERSION = '1.7.3';
 
 // Default BaaS Cloud Configuration (Decoded from safe payload, overridable by window.__ENV__)
 const SUPABASE_DEFAULT_CONFIG = {
@@ -744,16 +744,104 @@ function triggerHaptic(duration = 10) {
 }
 
 /**
- * Get localized category label & icon
+ * Get localized category label & icon (supports custom sub-categories like "Other Expense - 充值")
  */
 function getCategoryDisplayLabel(cat) {
-  const meta = CATEGORY_META[cat];
-  if (!meta) return cat;
-  return state.lang === 'zh' ? meta.zh : meta.en;
+  const parts =
+    typeof window.LedgerDomain?.parseCategoryParts === 'function'
+      ? window.LedgerDomain.parseCategoryParts(cat)
+      : { base: String(cat || ''), sub: '' };
+  const meta = CATEGORY_META[parts.base];
+  const baseLabel = meta
+    ? state.lang === 'zh'
+      ? meta.zh
+      : meta.en
+    : parts.base || cat || '';
+  return parts.sub ? `${baseLabel} - ${parts.sub}` : baseLabel;
 }
 
 function getCategoryIcon(cat) {
-  return CATEGORY_META[cat]?.icon || SVG_ICONS.otherExpense;
+  const base =
+    typeof window.LedgerDomain?.getBaseCategory === 'function'
+      ? window.LedgerDomain.getBaseCategory(cat)
+      : cat;
+  return CATEGORY_META[base]?.icon || SVG_ICONS.otherExpense;
+}
+
+/**
+ * Collect top 6 recently / frequently used custom sub-categories for Other Expense / Other Income
+ */
+function getRecentCustomSubCategories(baseCategory, maxCount = 6) {
+  if (baseCategory !== 'Other Expense' && baseCategory !== 'Other Income') {
+    return [];
+  }
+  const parseFn = window.LedgerDomain?.parseCategoryParts;
+  if (typeof parseFn !== 'function') return [];
+  const freq = new Map();
+  const collect = (rawCat) => {
+    const parts = parseFn(rawCat);
+    if (parts.base === baseCategory && parts.sub) {
+      freq.set(parts.sub, (freq.get(parts.sub) || 0) + 1);
+    }
+  };
+  (state.records || []).forEach((r) => collect(r?.category));
+  (state.projects || []).forEach((p) => {
+    (p?.entries || []).forEach((e) => collect(e?.category));
+  });
+  (state.recurringItems || []).forEach((item) => collect(item?.category));
+  return Array.from(freq.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, maxCount)
+    .map(([sub]) => sub);
+}
+
+/**
+ * Shared controller to toggle & render the custom sub-category container across modals
+ */
+function syncCustomSubCategoryUI(scope, baseCategory, presetSub = null) {
+  const wrap = document.getElementById(`${scope}CustomCategoryWrap`);
+  const prefixEl = document.getElementById(`${scope}CustomCategoryPrefix`);
+  const inputEl = document.getElementById(`${scope}CustomCategoryInput`);
+  const chipsEl = document.getElementById(`${scope}CustomCategoryChips`);
+  if (!wrap || !inputEl) return;
+
+  const isCustomBase =
+    baseCategory === 'Other Expense' || baseCategory === 'Other Income';
+  wrap.classList.toggle('hidden', !isCustomBase);
+
+  if (!isCustomBase) {
+    inputEl.value = '';
+    if (chipsEl) chipsEl.innerHTML = '';
+    return;
+  }
+
+  if (prefixEl) {
+    prefixEl.textContent = `${getCategoryDisplayLabel(baseCategory)} -`;
+  }
+  if (presetSub !== null) {
+    inputEl.value = presetSub;
+  }
+  if (chipsEl) {
+    const recent = getRecentCustomSubCategories(baseCategory, 6);
+    if (recent.length === 0) {
+      chipsEl.classList.add('hidden');
+      chipsEl.innerHTML = '';
+    } else {
+      chipsEl.classList.remove('hidden');
+      chipsEl.innerHTML = recent
+        .map(
+          (sub) =>
+            `<button type="button" class="custom-subcat-chip" data-subcat="${escapeHtml(sub)}">${escapeHtml(sub)}</button>`,
+        )
+        .join('');
+      chipsEl.querySelectorAll('.custom-subcat-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          inputEl.value = btn.getAttribute('data-subcat') || '';
+          inputEl.focus();
+        });
+      });
+    }
+  }
 }
 
 /**

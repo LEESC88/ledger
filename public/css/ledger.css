@@ -1979,3 +1979,68 @@ body.privacy-active .receipt-lightbox-img:active {
 .amount-calc-preview.is-invalid {
   color: #ef4444;
 }
+
+/* Custom Sub-Category Input Container (Other Expense / Other Income) */
+.custom-subcat-wrap {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.custom-subcat-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-input);
+  background: var(--bg-input);
+  transition: border-color var(--transition-quick);
+}
+
+.custom-subcat-box:focus-within {
+  border-color: var(--border-focus);
+}
+
+.custom-subcat-prefix {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.custom-subcat-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.custom-subcat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.custom-subcat-chip {
+  border: 1px solid var(--border-card);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border-radius: var(--radius-full);
+  padding: 3px 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-quick);
+}
+
+.custom-subcat-chip:hover {
+  border-color: var(--brand-cyan);
+  color: var(--brand-cyan);
+}

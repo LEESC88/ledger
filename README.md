@@ -34,13 +34,12 @@ Install and run **MonetaX** directly on your Android phone without needing to ho
 
 ---
 
-## What's New in v1.7.2 (UI/UX Readability, Mobile Ergonomics, Accessibility & Settings Polish)
+## What's New in v1.7.3 (Dual-Mode Sinking Funds, Custom Sub-Categories, Top Inline Help Tips & Cascading Fund Delete)
 
-* **Readability, Light-Mode Contrast & Mobile Header Ergonomics ([public/css/base.css](public/css/base.css), [public/css/ledger.css](public/css/ledger.css), [public/css/analytics-settings.css](public/css/analytics-settings.css))**: Enabled pinch-to-zoom on mobile, lifted all sub-11px UI labels to `>= 0.72rem`, fixed light-mode WCAG AA contrast (`>= 4.5:1`), decluttered the `<= 640px` header by hiding the redundant avatar dropdown, enlarged header touch targets to `>= 40×40px`, and added dynamic `aria-label` on the mobile sync indicator.
-* **5-Second Pauseable Undo, 3-Color Budget Legend & Tappable Help Tips ([public/js/core.js](public/js/core.js), [public/js/analytics.js](public/js/analytics.js), [public/index.html](public/index.html))**: Extended the global delete Undo window to `5000ms` with a bottom countdown bar and hover/focus pause-resume; added a 3-color legend (`Recurring · Daily Spent · Locked Funds`) + `role="progressbar"` on the monthly budget bar; added tappable `?` help badges beside Sinking Funds, Recurring, Claims, and Budget headers.
-* **Keyboard Accessibility, Unified Analytics Filter & Inline Validation ([public/js/records.js](public/js/records.js), [public/js/core.js](public/js/core.js), [public/js/settings.js](public/js/settings.js))**: Made ledger rows keyboard-editable (`tabindex="0"` + `Enter`/`Space`), converted receipt badges to native `<button>` elements, added `role="dialog" aria-modal="true" aria-labelledby` + focus restoration across all 13 modals, unified Analytics spending breakdown under the top-bar `#monthFilter`, and added inline `role="alert"` validation on `#inputAmount`.
-* **Fine-Grained Privacy Blur, Frequent Categories & 3-Card Settings ([public/css/base.css](public/css/base.css), [public/js/records.js](public/js/records.js), [public/index.html](public/index.html))**: Narrowed privacy blur on project & claim cards to numeric amounts only (keeping card titles readable), pinned the Top-4 most frequently used expense categories in the create modal, split Settings into 3 clean cards (`Appearance & Preferences`, `Data & Backup`, `About & Account`), synced `aria-current="page"`, added `prefers-reduced-motion` support, and removed empty `src=""` attributes.
-* **v1.7.1 & Earlier Foundation**: Automatic receipt upload retries + `refreshSession` + `Promise.all` concurrency, 0ms true optimistic saving, lazy dirty-view rendering, full JSON Backup & Restore, multi-image receipt vault, Installment Recurring mode, and bidirectional Sinking Fund <-> Daily Ledger sync.
+* **Dual-Mode Sinking Funds Replacing Legacy Top-Up ([public/js/projects.js](public/js/projects.js), [public/js/analytics.js](public/js/analytics.js), [public/js/domain.mjs](public/js/domain.mjs))**: Removed the redundant `+ Top Up` budget button and unified it with Sinking Funds via `is_monthly_topup`: checked funds act as **Amber Monthly Add-on Funds** (this month only, auto-hiding timeframe picker, adding to the monthly budget limit & main 3-segment progress bar), while unchecked funds remain **Purple Independent Reserve Funds** (custom timeframe, separate section). Upgraded the overview banner to **Current Total Budget**, switched Recurring bar color to **Sky Blue (`#0ea5e9`)**, and preserved 100% compatibility for existing active funds.
+* **Universal Custom Sub-Categories for Other Expense / Other Income ([public/js/domain.mjs](public/js/domain.mjs), [public/js/core.js](public/js/core.js), [public/js/records.js](public/js/records.js), [public/js/projects.js](public/js/projects.js), [public/js/recurring.js](public/js/recurring.js))**: Selecting `Other Expense` or `Other Income` reveals an optional inline sub-category input (e.g. `Other Expense - Repair`) with clickable recent quick chips across Daily Ledger, Sinking Fund entries, and Recurring items—rolling up cleanly into `Other Expense` on the Analytics Donut Chart and category filter with zero database migration.
+* **Top Inline Help Banners, Header Sync Polish & Cascading Fund Cleanup ([public/js/main.js](public/js/main.js), [public/js/sync.js](public/js/sync.js), [public/js/projects.js](public/js/projects.js))**: Upgraded `?` help badges to toggle sleek inline top banners with a unified green dot directly below section titles; made the header network indicator consistently green online / amber offline; added spinning animation feedback on the manual refresh button; and wired deleting an entire Sinking Fund card to cascade-delete its synced daily ledger records (with full 5-second Undo restoration).
+* **v1.7.2 & Earlier Foundation**: Full UI/UX & WCAG AA readability polish, 5-second pauseable Undo bar, keyboard-accessible ledger rows, modal ARIA/focus restoration, fine-grained privacy blur, Top-4 frequent categories, 3-card Settings layout, 0ms optimistic saving, and Android Release-anchored OTA updater.
 
 ---
 
@@ -81,7 +80,7 @@ MonetaX follows a clean **Three-Tier Local-First + Dual-Track Persistence** arch
    * **Dual-Source OTA Engine (`public/js/updater.js`)**: Parallel polling against GitHub Releases API and `version.json` with unified `forceUpdate` / `minSupportedVersion` policy evaluation, real-time download progress bridge, and package installer invocation.
    * **Modular Responsive SPA (`4 CSS + 13 Vanilla ES2022 JS/MJS`)**: Zero-virtual-DOM modular architecture (`LedgerDomain` ESM, `LedgerStore` Ports & Adapters, standalone `recurring.js` & `backup.js`), 360° Anti-Peeking privacy mode, Chart.js 4 visual analytics, unified 5-sheet Excel (`.xlsx`) & CSV report exporter, and bilingual i18n (`zh-CN`, `en`).
    * **Local-First Sync Coordinator (`public/js/sync.js`)**: Instant optimistic CRUD with unified offline draft, `metaQueue` auto-replay, pending photo retry queue, and dirty-flag sync for Records, Projects, Recurring Items, Split Claims, and offline `data:image/` receipts.
-   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.7.2`) and resilient local vault with offline replay queues.
+   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.7.3`) and resilient local vault with offline replay queues.
 
 2. **Server Gateway & Cloud Sync Control Layer (服务网关与云同步控制层)**
    * **Release Manifest & Signing**: `version.json` endpoint coupled with CI `[FORCE]` / `[MIN:...]` policy tags and production V1/V2 keystore signatures.
@@ -207,12 +206,11 @@ cd android
 
 ## 🇨🇳 中文文档 (Chinese Documentation)
 
-### v1.7.2 最新版本亮点
-* **可读性、浅色对比度与移动端顶栏减负 (`base.css` + `ledger.css` + `analytics-settings.css`)**：放开移动端双指缩放，全站低于 `11px` 的功能标签统一提级至 `>= 0.72rem`；修复浅色模式 3 处低对比度至 WCAG AA `>= 4.5:1`；`<= 640px` 隐藏顶栏冗余头像下拉、放大按钮触控区至 `>= 40×40px` 并补齐同步圆点动态 `aria-label`。
-* **5 秒可暂停撤销条、预算三色图例与标题 `?` 说明 (`core.js` + `analytics.js` + `index.html`)**：全局删除撤销窗口延长至 5 秒，支持底部倒计时进度条与悬停/聚焦暂停；预算进度条补充「固定周期 · 日常已用 · 锁定专款」三色图例与 `role="progressbar"`；专款、周期、分账及预算标题旁新增桌面悬停 + 手机点按双支持的 `?` 说明徽章。
-* **无障碍交互、统一月份口径与金额内联校验 (`records.js` + `core.js` + `settings.js`)**：账单行支持 `Tab` + `Enter`/`Space` 键盘编辑，票据徽章改为原生 `<button>`；全站 13 个弹窗补齐 `role="dialog" aria-modal="true" aria-labelledby` 与关闭焦点归还；移除分析页重复月份下拉框统一跟随顶栏 `#monthFilter`；金额输入框新增 `role="alert"` 内联错误提示。
-* **隐私细粒度模糊、高频分类置顶与设置页三卡拆分 (`base.css` + `records.js` + `index.html`)**：专款与代垫卡片隐私模式仅模糊金额节点、保留标题可读；支出分类网格自动置顶历史常用 Top 4；设置页拆分为「外观偏好」「数据与备份」「关于与账号」三张独立卡片；补齐 `aria-current="page"`、`prefers-reduced-motion` 并清理 7 处空 `<img src="">`。
-* **v1.7.1 及前期基石**：首次传图自动重试 + `refreshSession` + `Promise.all` 并发上传、0ms 真乐观记账、按需懒渲染、全量 JSON 备份还原、多图收据金库、分期周期模式与专款总账双向同步。
+### v1.7.3 最新版本亮点
+* **双模式专款取代旧「追加预算」(`projects.js` + `analytics.js` + `domain.mjs`)**：移除重复的「+ 追加预算」按钮，通过 `is_monthly_topup` 统一为两种清晰模式——勾选为**琥珀黄「本月追加预算专款」**（仅限当月、自动隐藏时限、额度累加至本月预算上限并在主进度条显示黄色段）；不勾选为**紫色「独立预留专款」**（自选时限、独立区块不占日常额度）。顶栏卡片升级为「当前总预算」，固定周期改用天蓝色（`#0ea5e9`）四色清晰分离，老专款 100% 无痛兼容。
+* **全站通用自定义子分类 (`domain.mjs` + `core.js` + `records.js` + `projects.js` + `recurring.js`)**：在日常记账、专款明细、周期项目三处选中「其他支出」或「其他收入」时，自动展开可选自定义子分类输入框与历史快捷小胶囊（如 `其他支出 - 修车`），分析页环形图与首页分类筛选自动归口至「其他支出」，零数据库迁移。
+* **顶部内联说明条、顶栏状态优化与专款联动删除 (`main.js` + `sync.js` + `projects.js`)**：点击 `?` 改为在各标题正下方就地展开带统一小绿点的说明卡片；顶栏网络状态点在线固定绿灯、离线橙灯；手动刷新按钮新增旋转动画反馈；删除整个专款卡片时同步清理其关联的全部日常总账明细（支持 5 秒撤销连同专款与明细一并还原）。
+* **v1.7.2 及前期基石**：全站可读性与浅色 WCAG AA 对比度优化、5 秒可暂停撤销条、键盘无障碍账单行与弹窗焦点归还、细粒度隐私模糊、高频分类置顶、设置页三卡拆分、0ms 真乐观记账与 Android 端发布态精准校验 OTA。
 
 ### 📖 目录
 1. [项目愿景与设计哲学](#-1-项目愿景与设计哲学)
@@ -264,7 +262,7 @@ MonetaX 整体遵循 **“三层拓扑 · 本地优先 · 存储双轨 · 零延
    * **Android 原生容器 (`Capacitor 6`)**：托管原生 WebView，封装 `com.leesc88.ledger://oauth` 深度链接唤醒、原生 `FileProvider` 分享 Intent（支持 XLSX / CSV / ZIP / 收据原图）及 `NativeUpdater` 原生安装器桥接（仅允许 HTTPS 与受信任白名单域名）。
    * **模块化响应式 SPA (`4 CSS + 13 Vanilla ES2022 JS/MJS`)**：零虚拟 DOM 轻量架构，拆分为账单、专款、周期固定 (`recurring.js`)、JSON 备份还原 (`backup.js`)、代垫、分析与设置等模块；支持 360° 防窥私密模式、Chart.js 4 图表、统一 5 工作表 Excel (`.xlsx`) & CSV 导出与中英双语字典。
    * **纯金融计算域 (`LedgerDomain · public/js/domain.mjs`)**：零 DOM 原生 ES Module，集中承载双段月度预算池、月度汇总、连续打卡、AA 分账、专款进度、分期计算、安全算式解析、多图协议与备份校验，配套 Vitest 单元测试。
-   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.7.2`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.7.2`）、`localStorage` 首帧秒开、离线重放队列、弱网照片补传队列与脏标记回推，弱网断网不丢改。
+   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.7.3`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.7.3`）、`localStorage` 首帧秒开、离线重放队列、弱网照片补传队列与脏标记回推，弱网断网不丢改。
 
 2. **Supabase 云端主通道 (`Supabase Cloud Primary Tier`)**：
    * **身份与元数据 (`Google OAuth PKCE + user_metadata`)**：会话自动恢复，云端同步周期项目、代垫期限、预算追加与个人偏好设置。

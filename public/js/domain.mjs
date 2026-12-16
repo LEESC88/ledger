@@ -30,7 +30,7 @@ function computeMonthlySummary(records, month = 'all') {
       totalIncome += amt;
     } else {
       totalExpense += amt;
-      const cat = r.category || 'Other Expense';
+      const cat = getBaseCategory(r.category) || 'Other Expense';
       categoryMap.set(cat, (categoryMap.get(cat) || 0) + amt);
     }
   }
@@ -56,6 +56,7 @@ function computeBudgetPool({
   lockedFunds = 0,
   totalExpense = 0,
   recurringTotal = 0,
+  topupSpent = 0,
 } = {}) {
   const effectiveBudget = Math.max(
     0,
@@ -67,7 +68,8 @@ function computeBudgetPool({
   );
   const spent = roundCurrency(Math.abs(parseFloat(totalExpense) || 0));
   const recurring = roundCurrency(Math.abs(parseFloat(recurringTotal) || 0));
-  const totalUsed = roundCurrency(spent + recurring);
+  const topupUsed = roundCurrency(Math.abs(parseFloat(topupSpent) || 0));
+  const totalUsed = roundCurrency(spent + recurring + topupUsed);
   const remaining = roundCurrency(effectiveBudget - totalUsed);
   const usagePercent =
     effectiveBudget > 0
@@ -90,17 +92,28 @@ function computeBudgetPool({
       : spent > 0
         ? Math.max(0, roundCurrency(100 - recurringPct))
         : 0;
+  const topupPct =
+    effectiveBudget > 0
+      ? Math.min(
+          Math.max(0, roundCurrency(100 - recurringPct - dailyPct)),
+          roundCurrency((topupUsed / effectiveBudget) * 100),
+        )
+      : topupUsed > 0
+        ? Math.max(0, roundCurrency(100 - recurringPct - dailyPct))
+        : 0;
   const status =
     usagePercent > 100 ? 'danger' : usagePercent >= 80 ? 'warning' : 'normal';
   return {
     effectiveBudget,
     spent,
     recurring,
+    topupUsed,
     totalUsed,
     remaining,
     usagePercent,
     recurringPct,
     dailyPct,
+    topupPct,
     status,
   };
 }
@@ -591,6 +604,42 @@ function isProjectLinkedRecord(record) {
   return Boolean(parseProjectNoteTitle(record?.note));
 }
 
+/**
+ * 18. 拆分分类为基础分类与自定义子分类（仅针对 Other Expense / Other Income）
+ *     例如 "Other Expense - 充值" -> { base: "Other Expense", sub: "充值" }
+ */
+function parseCategoryParts(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return { base: '', sub: '' };
+  const match = str.match(/^(Other Expense|Other Income)\s*-\s*(.+)$/);
+  if (match) {
+    return { base: match[1], sub: match[2].trim() };
+  }
+  return { base: str, sub: '' };
+}
+
+/**
+ * 19. 拼接基础分类与可选自定义子分类
+ */
+function formatCategoryKey(base, sub = '') {
+  const cleanBase = String(base || '').trim();
+  const cleanSub = String(sub || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+  if (
+    (cleanBase === 'Other Expense' || cleanBase === 'Other Income') &&
+    cleanSub
+  ) {
+    return `${cleanBase} - ${cleanSub}`;
+  }
+  return cleanBase;
+}
+
+/**
+ * 20. 提取基础分类（用于环形图汇总、图标与高频分类统计）
+ */
+function getBaseCategory(raw) {
+  return parseCategoryParts(raw).base;
+}
+
 const LedgerDomain = {
   roundCurrency,
   computeMonthlySummary,
@@ -611,6 +660,9 @@ const LedgerDomain = {
   formatProjectNotePrefix,
   parseProjectNoteTitle,
   isProjectLinkedRecord,
+  parseCategoryParts,
+  formatCategoryKey,
+  getBaseCategory,
 };
 
 export {
@@ -633,6 +685,9 @@ export {
   formatProjectNotePrefix,
   parseProjectNoteTitle,
   isProjectLinkedRecord,
+  parseCategoryParts,
+  formatCategoryKey,
+  getBaseCategory,
   LedgerDomain,
 };
 

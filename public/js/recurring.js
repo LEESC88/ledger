@@ -112,7 +112,11 @@ function populateRecurringCategoryGrid(selectedCategory = 'Housing') {
       ? cats[0]
       : cats[0].value || cats[0].name
     : 'Housing';
-  const activeCat = selectedCategory || firstCat;
+  const parsed =
+    typeof window.LedgerDomain?.parseCategoryParts === 'function'
+      ? window.LedgerDomain.parseCategoryParts(selectedCategory)
+      : { base: selectedCategory || '', sub: '' };
+  const activeCat = parsed.base || firstCat;
 
   if (elements.recurringCategorySelect) {
     elements.recurringCategorySelect.innerHTML = cats
@@ -150,8 +154,15 @@ function populateRecurringCategoryGrid(selectedCategory = 'Housing') {
           elements.recurringCategoryGrid
             .querySelectorAll('.cat-grid-btn')
             .forEach((b) => b.classList.toggle('active', b === btn));
+          if (typeof syncCustomSubCategoryUI === 'function') {
+            syncCustomSubCategoryUI('recurring', val);
+          }
         });
       });
+  }
+
+  if (typeof syncCustomSubCategoryUI === 'function') {
+    syncCustomSubCategoryUI('recurring', activeCat, parsed.sub);
   }
 }
 
@@ -418,7 +429,13 @@ function closeRecurringModal() {
 function saveRecurringItem() {
   const title = (elements.recurringTitleInput?.value || '').trim();
   const description = (elements.recurringDescInput?.value || '').trim();
-  const category = elements.recurringCategorySelect?.value || 'Housing';
+  const rawRecCat = elements.recurringCategorySelect?.value || 'Housing';
+  const recCustomSub =
+    document.getElementById('recurringCustomCategoryInput')?.value || '';
+  const category =
+    typeof window.LedgerDomain?.formatCategoryKey === 'function'
+      ? window.LedgerDomain.formatCategoryKey(rawRecCat, recCustomSub)
+      : rawRecCat;
   const mode = activeRecurringModalMode === 'installment' ? 'installment' : 'regular';
   const targetTotal = Math.max(
     0,
@@ -578,17 +595,25 @@ function openRecurringLogModal(recurringId) {
       : `Category locked to ${getCategoryDisplayLabel(item.category)}`;
   }
 
+  const catParts =
+    typeof window.LedgerDomain?.parseCategoryParts === 'function'
+      ? window.LedgerDomain.parseCategoryParts(item.category)
+      : { base: item.category || '', sub: '' };
+
   if (elements.selectCategory) {
-    elements.selectCategory.value = item.category;
+    elements.selectCategory.value = catParts.base;
   }
   if (elements.categoryGridContainer) {
     elements.categoryGridContainer
       .querySelectorAll('.cat-grid-btn')
       .forEach((btn) => {
-        const isTarget = btn.getAttribute('data-cat-val') === item.category;
+        const isTarget = btn.getAttribute('data-cat-val') === catParts.base;
         btn.classList.toggle('active', isTarget);
         btn.classList.toggle('is-locked-disabled', !isTarget);
       });
+  }
+  if (typeof syncCustomSubCategoryUI === 'function') {
+    syncCustomSubCategoryUI('main', catParts.base, catParts.sub);
   }
 }
 

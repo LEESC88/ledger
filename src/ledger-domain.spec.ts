@@ -60,13 +60,30 @@ describe('LedgerDomain (Pure Financial Calculations)', () => {
       effectiveBudget: 1000,
       spent: 850,
       recurring: 0,
+      topupUsed: 0,
       totalUsed: 850,
       remaining: 150,
       usagePercent: 85,
       recurringPct: 0,
       dailyPct: 85,
+      topupPct: 0,
       status: 'warning',
     });
+
+    const triple = domain.computeBudgetPool({
+      baseBudget: 700,
+      topUps: 300,
+      totalExpense: 300,
+      recurringTotal: 200,
+      topupSpent: 150,
+    });
+    expect(triple.effectiveBudget).toBe(1000);
+    expect(triple.recurringPct).toBe(20);
+    expect(triple.dailyPct).toBe(30);
+    expect(triple.topupPct).toBe(15);
+    expect(triple.totalUsed).toBe(650);
+    expect(triple.remaining).toBe(350);
+    expect(triple.status).toBe('normal');
 
     const dual = domain.computeBudgetPool({
       baseBudget: 1000,
@@ -490,5 +507,36 @@ describe('LedgerDomain (Pure Financial Calculations)', () => {
       domain.isProjectLinkedRecord({ note: '[专款 · 购物用] 模型' }),
     ).toBe(true);
     expect(domain.isProjectLinkedRecord({ note: '普通午餐' })).toBe(false);
+  });
+
+  it('parses, formats, and rolls up custom Other Expense / Other Income sub-categories', () => {
+    expect(domain.formatCategoryKey('Other Expense', '充值')).toBe(
+      'Other Expense - 充值',
+    );
+    expect(domain.formatCategoryKey('Other Expense', '   ')).toBe(
+      'Other Expense',
+    );
+    expect(domain.formatCategoryKey('Food & Dining', '忽略')).toBe(
+      'Food & Dining',
+    );
+    expect(domain.parseCategoryParts('Other Expense - 修车')).toEqual({
+      base: 'Other Expense',
+      sub: '修车',
+    });
+    expect(domain.getBaseCategory('Other Income - 二手闲置')).toBe(
+      'Other Income',
+    );
+
+    const summary = domain.computeMonthlySummary(
+      [
+        { type: 'expense', amount: 50, category: 'Other Expense - 充值', date: '2026-12-16' },
+        { type: 'expense', amount: 120, category: 'Other Expense - 修车', date: '2026-12-16' },
+        { type: 'expense', amount: 30, category: 'Other Expense', date: '2026-12-16' },
+      ],
+      '2026-12',
+    );
+    expect(summary.categoryBreakdown).toEqual([
+      { category: 'Other Expense', amount: 200 },
+    ]);
   });
 });

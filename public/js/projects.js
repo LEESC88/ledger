@@ -559,6 +559,7 @@ function normalizeProjectItem(d) {
     month: d.month || getCurrentMonthKey(),
     status: d.status || 'active',
     include_in_budget: Boolean(d.include_in_budget ?? d.includeInBudget),
+    is_monthly_topup: Boolean(d.is_monthly_topup ?? d.isMonthlyTopup),
     timeframe_type: d.timeframe_type || d.timeframeType || 'indefinite',
     start_date: d.start_date || d.startDate || rawCreatedDate,
     deadline: d.deadline || null,
@@ -617,6 +618,9 @@ async function fetchProjectsFromBackend() {
         norm.start_date = prev.start_date;
         norm.deadline = prev.deadline;
         needsBackfill = true;
+      }
+      if (prev.is_monthly_topup && !norm.is_monthly_topup) {
+        norm.is_monthly_topup = true;
       }
     }
     if (needsBackfill) {
@@ -885,12 +889,68 @@ function formatProjectTimeframeBadge(fund) {
   };
 }
 
+function syncProjectTimeframeVisibility(prefix, isMonthlyTopup) {
+  const checked = Boolean(isMonthlyTopup);
+  const groupId =
+    prefix === 'edit' ? 'editProjectTimeframeGroup' : 'newProjectTimeframeGroup';
+  const groupEl = document.getElementById(groupId);
+  if (groupEl) {
+    groupEl.classList.toggle('hidden', checked);
+  }
+  const descId =
+    prefix === 'edit'
+      ? 'editProjectIncludeBudgetDesc'
+      : 'newProjectIncludeBudgetDesc';
+  const descEl = document.getElementById(descId);
+  if (descEl) {
+    descEl.textContent = checked
+      ? t('include_in_monthly_budget_desc_on')
+      : t('include_in_monthly_budget_desc_off');
+  }
+  const cardId =
+    prefix === 'edit'
+      ? 'editProjectBudgetToggleCard'
+      : 'newProjectBudgetToggleCard';
+  const cardEl = document.getElementById(cardId);
+  if (cardEl) {
+    cardEl.classList.toggle('is-monthly-topup', checked);
+  }
+}
+
+function getMonthlyTopupProjects(targetMonth) {
+  const monthKey =
+    !targetMonth || targetMonth === 'all' ? getCurrentMonthKey() : targetMonth;
+  return (state.projects || []).filter((p) => {
+    if (!p || p.status !== 'active' || !p.is_monthly_topup) return false;
+    if (targetMonth === 'all') return true;
+    return (
+      p.month === monthKey ||
+      String(p.start_date || '').startsWith(monthKey)
+    );
+  });
+}
+
+function getMonthlyTopupFundSummary(targetMonth) {
+  const funds = getMonthlyTopupProjects(targetMonth);
+  let totalTarget = 0;
+  let totalSpent = 0;
+  funds.forEach((f) => {
+    totalTarget += parseFloat(f.target_amount) || 0;
+    totalSpent += getProjectSpentAmount(f);
+  });
+  return {
+    funds,
+    totalTarget: Number(totalTarget.toFixed(2)),
+    totalSpent: Number(totalSpent.toFixed(2)),
+  };
+}
+
 function isProjectVisibleInBudgetMonth(fund, targetMonth) {
-  if (!fund || fund.status !== 'active' || !fund.include_in_budget) {
+  if (!fund || fund.status !== 'active' || fund.is_monthly_topup) {
     return false;
   }
   if (!fund.deadline || fund.timeframe_type === 'indefinite') {
-    // Active ongoing dedicated funds stay visible every month until completed
+    // Active ongoing independent reserve funds stay visible every month until completed
     return true;
   }
   const monthKey =
@@ -908,77 +968,24 @@ function isProjectVisibleInBudgetMonth(fund, targetMonth) {
   return overlapsMonth || isCurrentRealMonth;
 }
 
-function renderBudgetFundsSection(
-  targetMonth,
-  dailyExpense = 0,
-  dailyBudget = 0,
-) {
-  const section = elements.budgetFundsSection;
-  const listEl = elements.budgetFundsList;
-  const overviewEl = elements.budgetCombinedOverview;
-  if (!section || !listEl) return;
-
-  const includedFunds = (state.projects || []).filter((p) =>
-    isProjectVisibleInBudgetMonth(p, targetMonth),
-  );
-
-  if (includedFunds.length === 0) {
-    section.classList.add('hidden');
-    overviewEl?.classList.add('hidden');
-    listEl.innerHTML = '';
-    return;
-  }
-
-  section.classList.remove('hidden');
-  const sym = state.currency || 'RM';
-  const isZh = state.lang === 'zh';
-
-  let totalTarget = 0;
-  let totalSpent = 0;
-  includedFunds.forEach((f) => {
-    totalTarget += parseFloat(f.target_amount) || 0;
-    totalSpent += getProjectSpentAmount(f);
-  });
-
-  if (overviewEl) {
-    overviewEl.classList.remove('hidden');
-    const combinedBudget = Number((dailyBudget + totalTarget).toFixed(2));
-    const combinedSpent = Number((dailyExpense + totalSpent).toFixed(2));
-    if (elements.budgetCombinedFormula) {
-      elements.budgetCombinedFormula.textContent = isZh
-        ? `日常 ${sym} ${formatNumber(dailyBudget)} + 专款 ${sym} ${formatNumber(totalTarget)} = ${sym} ${formatNumber(combinedBudget)}`
-        : `Daily ${sym} ${formatNumber(dailyBudget)} + Funds ${sym} ${formatNumber(totalTarget)} = ${sym} ${formatNumber(combinedBudget)}`;
-    }
-    if (elements.budgetCombinedUsage) {
-      elements.budgetCombinedUsage.textContent = isZh
-        ? `总已用 ${sym} ${formatNumber(combinedSpent)} / ${sym} ${formatNumber(combinedBudget)}`
-        : `Total Spent ${sym} ${formatNumber(combinedSpent)} / ${sym} ${formatNumber(combinedBudget)}`;
-    }
-  }
-
-  if (elements.budgetFundsCountBadge) {
-    elements.budgetFundsCountBadge.textContent = isZh
-      ? `${includedFunds.length} 项进行中`
-      : `${includedFunds.length} active`;
-  }
-  if (elements.budgetFundsSummaryText) {
-    elements.budgetFundsSummaryText.textContent = isZh
-      ? `专款已用 ${sym} ${formatNumber(totalSpent)} / ${sym} ${formatNumber(totalTarget)}`
-      : `Spent ${sym} ${formatNumber(totalSpent)} / ${sym} ${formatNumber(totalTarget)}`;
-  }
-
-  listEl.innerHTML = includedFunds
+function renderBudgetFundRowList(funds, sym, isTopup = false) {
+  return funds
     .map((fund) => {
       const target = parseFloat(fund.target_amount) || 0;
       const spent = getProjectSpentAmount(fund);
       const pctBar =
         target > 0 ? Math.min(100, Math.round((spent / target) * 100)) : 0;
       const outcome = formatProjectOutcomeSummary(target, spent, false);
-      const tf = formatProjectTimeframeBadge(fund);
+      const tf = isTopup
+        ? {
+            text: state.lang === 'zh' ? '仅限当月' : 'This Month',
+            isOverdue: false,
+          }
+        : formatProjectTimeframeBadge(fund);
 
       return `
         <div
-          class="budget-fund-row"
+          class="budget-fund-row ${isTopup ? 'is-monthly-topup' : ''}"
           role="button"
           tabindex="0"
           onclick="openProjectDetailModal('${fund.id}')"
@@ -987,7 +994,7 @@ function renderBudgetFundsSection(
           <div class="budget-fund-row-top">
             <div class="budget-fund-row-left">
               <span class="budget-fund-row-title"><span class="inline-svg-icon">${SVG_ICONS.target}</span><span>${escapeHtml(fund.title)}</span></span>
-              <span class="project-badge-timeframe ${tf.isOverdue ? 'is-overdue' : ''}">${escapeHtml(tf.text)}</span>
+              <span class="project-badge-timeframe ${tf.isOverdue ? 'is-overdue' : ''} ${isTopup ? 'is-topup-tag' : ''}">${escapeHtml(tf.text)}</span>
             </div>
             <div class="budget-fund-row-right">
               <span class="budget-fund-numbers">${sym} ${formatNumber(spent)} / ${sym} ${formatNumber(target)}</span>
@@ -998,7 +1005,7 @@ function renderBudgetFundsSection(
           </div>
           <div class="budget-fund-bar-track">
             <div
-              class="budget-fund-bar-fill ${outcome.isOverBudget ? 'is-over-budget' : ''}"
+              class="budget-fund-bar-fill ${isTopup ? 'is-topup-bar' : ''} ${outcome.isOverBudget ? 'is-over-budget' : ''}"
               style="width: ${pctBar}%;"
             ></div>
           </div>
@@ -1006,6 +1013,121 @@ function renderBudgetFundsSection(
       `;
     })
     .join('');
+}
+
+function renderBudgetFundsSection(
+  targetMonth,
+  dailyExpense = 0,
+  baseDailyBudget = 0,
+  topupBudget = 0,
+  topupSpent = 0,
+) {
+  const topupSection = document.getElementById('budgetTopupFundsSection');
+  const topupListEl = document.getElementById('budgetTopupFundsList');
+  const topupCountEl = document.getElementById('budgetTopupFundsCountBadge');
+  const topupSummaryEl = document.getElementById('budgetTopupFundsSummaryText');
+
+  const section = elements.budgetFundsSection;
+  const listEl = elements.budgetFundsList;
+  const overviewEl = elements.budgetCombinedOverview;
+  if (!section || !listEl) return;
+
+  const topupFunds = getMonthlyTopupProjects(targetMonth);
+  const independentFunds = (state.projects || []).filter((p) =>
+    isProjectVisibleInBudgetMonth(p, targetMonth),
+  );
+
+  const sym = state.currency || 'RM';
+  const isZh = state.lang === 'zh';
+
+  // 1. Render Amber Monthly Top-Up Funds Section (separate from independent funds)
+  if (topupSection && topupListEl) {
+    if (topupFunds.length === 0) {
+      topupSection.classList.add('hidden');
+      topupListEl.innerHTML = '';
+    } else {
+      topupSection.classList.remove('hidden');
+      if (topupCountEl) {
+        topupCountEl.textContent = isZh
+          ? `${topupFunds.length} 项当月`
+          : `${topupFunds.length} this month`;
+      }
+      if (topupSummaryEl) {
+        topupSummaryEl.textContent = isZh
+          ? `已用 ${sym} ${formatNumber(topupSpent)} / ${sym} ${formatNumber(topupBudget)}`
+          : `Spent ${sym} ${formatNumber(topupSpent)} / ${sym} ${formatNumber(topupBudget)}`;
+      }
+      topupListEl.innerHTML = renderBudgetFundRowList(topupFunds, sym, true);
+    }
+  }
+
+  // 2. Render Purple Independent Reserved Funds Section
+  let indepTarget = 0;
+  let indepSpent = 0;
+  independentFunds.forEach((f) => {
+    indepTarget += parseFloat(f.target_amount) || 0;
+    indepSpent += getProjectSpentAmount(f);
+  });
+
+  if (independentFunds.length === 0) {
+    section.classList.add('hidden');
+    listEl.innerHTML = '';
+  } else {
+    section.classList.remove('hidden');
+    if (elements.budgetFundsCountBadge) {
+      elements.budgetFundsCountBadge.textContent = isZh
+        ? `${independentFunds.length} 项进行中`
+        : `${independentFunds.length} active`;
+    }
+    if (elements.budgetFundsSummaryText) {
+      elements.budgetFundsSummaryText.textContent = isZh
+        ? `预留已用 ${sym} ${formatNumber(indepSpent)} / ${sym} ${formatNumber(indepTarget)}`
+        : `Reserved Spent ${sym} ${formatNumber(indepSpent)} / ${sym} ${formatNumber(indepTarget)}`;
+    }
+    listEl.innerHTML = renderBudgetFundRowList(independentFunds, sym, false);
+  }
+
+  // 3. Render Top "Current Total Budget" Combined Overview
+  if (overviewEl) {
+    if (topupFunds.length === 0 && independentFunds.length === 0) {
+      overviewEl.classList.add('hidden');
+    } else {
+      overviewEl.classList.remove('hidden');
+      const combinedBudget = Number(
+        (baseDailyBudget + topupBudget + indepTarget).toFixed(2),
+      );
+      const combinedSpent = Number(
+        (dailyExpense + topupSpent + indepSpent).toFixed(2),
+      );
+      const parts = [
+        isZh
+          ? `日常 ${sym} ${formatNumber(baseDailyBudget)}`
+          : `Daily ${sym} ${formatNumber(baseDailyBudget)}`,
+      ];
+      if (topupBudget > 0) {
+        parts.push(
+          isZh
+            ? `追加预算专款 ${sym} ${formatNumber(topupBudget)}`
+            : `Monthly Add-on ${sym} ${formatNumber(topupBudget)}`,
+        );
+      }
+      if (indepTarget > 0) {
+        parts.push(
+          isZh
+            ? `独立预留专款 ${sym} ${formatNumber(indepTarget)}`
+            : `Independent Reserve ${sym} ${formatNumber(indepTarget)}`,
+        );
+      }
+      if (elements.budgetCombinedFormula) {
+        elements.budgetCombinedFormula.textContent = `${parts.join(' + ')} = ${sym} ${formatNumber(combinedBudget)}`;
+      }
+      if (elements.budgetCombinedUsage) {
+        elements.budgetCombinedUsage.textContent = isZh
+          ? `总已用 ${sym} ${formatNumber(combinedSpent)} / ${sym} ${formatNumber(combinedBudget)}`
+          : `Total Spent ${sym} ${formatNumber(combinedSpent)} / ${sym} ${formatNumber(combinedBudget)}`;
+      }
+    }
+  }
 }
 
 function renderSinkingFunds() {
@@ -1049,11 +1171,14 @@ function renderSinkingFunds() {
         ? `<span class="project-status-badge status-completed">${t('fund_settled')}</span>`
         : `<span class="project-status-badge status-active">${t('fund_status_active')}</span>`;
 
-      const scopePill = fund.include_in_budget
-        ? `<span class="project-badge-included">${t('badge_in_monthly_budget')}</span>`
-        : '';
+      const isMonthlyTopup = Boolean(fund.is_monthly_topup);
+      const scopePill = isMonthlyTopup
+        ? `<span class="project-badge-included is-topup-tag">${t('badge_in_monthly_budget')}</span>`
+        : `<span class="project-badge-included">${t('badge_independent_fund')}</span>`;
 
-      const timeframePill = `<span class="project-badge-timeframe ${tf.isOverdue ? 'is-overdue' : ''}">${escapeHtml(tf.text)}</span>`;
+      const timeframePill = isMonthlyTopup
+        ? `<span class="project-badge-timeframe is-topup-tag">${isZh ? '仅限当月' : 'This Month'}</span>`
+        : `<span class="project-badge-timeframe ${tf.isOverdue ? 'is-overdue' : ''}">${escapeHtml(tf.text)}</span>`;
 
       const entryCountText = isZh
         ? `${entries.length} ${t('project_entry_count_suffix')}`
@@ -1067,7 +1192,7 @@ function renderSinkingFunds() {
 
       return `
       <div
-        class="project-card is-clickable ${isSettled ? 'is-completed' : ''}"
+        class="project-card is-clickable ${isSettled ? 'is-completed' : ''} ${isMonthlyTopup ? 'is-monthly-topup' : ''}"
         data-fund-id="${fund.id}"
         tabindex="0"
         role="button"
@@ -1147,7 +1272,14 @@ function openNewProjectModal() {
   if (elements.projectInputAmount) elements.projectInputAmount.value = '500';
   if (elements.newProjectIncludeBudgetCheck) {
     elements.newProjectIncludeBudgetCheck.checked = false;
+    elements.newProjectIncludeBudgetCheck.onchange = () => {
+      syncProjectTimeframeVisibility(
+        'new',
+        elements.newProjectIncludeBudgetCheck.checked,
+      );
+    };
   }
+  syncProjectTimeframeVisibility('new', false);
   applyProjectTimeframeUI('new', 'indefinite', getLocalDateString(), null);
   elements.newProjectModal.classList.remove('hidden');
   pushModalHistoryState();
@@ -1162,10 +1294,12 @@ function closeNewProjectModal(fromPopState = false) {
 async function saveNewProject() {
   const title = (elements.projectInputTitle?.value || '').trim();
   const amount = parseFloat(elements.projectInputAmount?.value) || 0;
-  const includeInBudget = Boolean(
+  const isMonthlyTopup = Boolean(
     elements.newProjectIncludeBudgetCheck?.checked,
   );
-  const timeframeType = state.newProjectTimeframe || 'indefinite';
+  const timeframeType = isMonthlyTopup
+    ? 'this_month'
+    : state.newProjectTimeframe || 'indefinite';
   const startStr = elements.newProjectStartInput?.value || getLocalDateString();
   const rawDeadlineStr = elements.newProjectDeadlineInput?.value || null;
   const computedDates = computeTimeframeDates(
@@ -1208,8 +1342,9 @@ async function saveNewProject() {
     icon: SVG_ICONS.target,
     target_amount: amount,
     spent_amount: 0,
-    mode: includeInBudget ? 'budget_deduct' : 'extra',
-    include_in_budget: includeInBudget,
+    mode: isMonthlyTopup ? 'budget_deduct' : 'extra',
+    include_in_budget: true,
+    is_monthly_topup: isMonthlyTopup,
     timeframe_type: timeframeType,
     start_date: computedDates.start_date,
     deadline: computedDates.deadline,
@@ -1421,8 +1556,12 @@ function renderProjectEntryCategoryGrid() {
   if (!container) return;
 
   const list = CATEGORIES.expense || [];
-  const selectedCat = list.includes(state.selectedProjectEntryCategory)
-    ? state.selectedProjectEntryCategory
+  const parsed =
+    typeof window.LedgerDomain?.parseCategoryParts === 'function'
+      ? window.LedgerDomain.parseCategoryParts(state.selectedProjectEntryCategory)
+      : { base: state.selectedProjectEntryCategory || '', sub: '' };
+  const selectedCat = list.includes(parsed.base)
+    ? parsed.base
     : list[0] || 'Food & Dining';
   state.selectedProjectEntryCategory = selectedCat;
 
@@ -1448,8 +1587,15 @@ function renderProjectEntryCategoryGrid() {
         .querySelectorAll('.cat-grid-btn')
         .forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
+      if (typeof syncCustomSubCategoryUI === 'function') {
+        syncCustomSubCategoryUI('project', chosen);
+      }
     });
   });
+
+  if (typeof syncCustomSubCategoryUI === 'function') {
+    syncCustomSubCategoryUI('project', selectedCat, parsed.sub);
+  }
 }
 
 function renderProjectEntryAccountPicker() {
@@ -1654,9 +1800,16 @@ function toggleEditProjectMeta() {
     }
     if (elements.editProjectIncludeBudgetCheck) {
       elements.editProjectIncludeBudgetCheck.checked = Boolean(
-        fund.include_in_budget,
+        fund.is_monthly_topup,
       );
+      elements.editProjectIncludeBudgetCheck.onchange = () => {
+        syncProjectTimeframeVisibility(
+          'edit',
+          elements.editProjectIncludeBudgetCheck.checked,
+        );
+      };
     }
+    syncProjectTimeframeVisibility('edit', Boolean(fund.is_monthly_topup));
     applyProjectTimeframeUI(
       'edit',
       fund.timeframe_type || 'indefinite',
@@ -1677,10 +1830,12 @@ async function saveProjectMeta() {
   const isZh = state.lang === 'zh';
   const nextTitle = (elements.projectDetailEditTitle?.value || '').trim();
   const nextTarget = parseFloat(elements.projectDetailEditTarget?.value) || 0;
-  const includeInBudget = Boolean(
+  const isMonthlyTopup = Boolean(
     elements.editProjectIncludeBudgetCheck?.checked,
   );
-  const timeframeType = state.editProjectTimeframe || 'indefinite';
+  const timeframeType = isMonthlyTopup
+    ? 'this_month'
+    : state.editProjectTimeframe || 'indefinite';
   const startStr =
     elements.editProjectStartInput?.value ||
     fund.start_date ||
@@ -1719,8 +1874,9 @@ async function saveProjectMeta() {
 
   fund.title = nextTitle;
   fund.target_amount = Number(nextTarget.toFixed(2));
-  fund.include_in_budget = includeInBudget;
-  fund.mode = includeInBudget ? 'budget_deduct' : 'extra';
+  fund.include_in_budget = true;
+  fund.is_monthly_topup = isMonthlyTopup;
+  fund.mode = isMonthlyTopup ? 'budget_deduct' : 'extra';
   fund.timeframe_type = timeframeType;
   fund.start_date = computedDates.start_date;
   fund.deadline = computedDates.deadline;
@@ -1748,7 +1904,13 @@ async function saveProjectEntry(e) {
       : parseFloat(elements.projectEntryAmountInput?.value);
   const amount = Number.isFinite(parsedAmt) ? parsedAmt : 0;
   const date = elements.projectEntryDateInput?.value || getLocalDateString();
-  const category = state.selectedProjectEntryCategory || 'Other Expense';
+  const rawProjCat = state.selectedProjectEntryCategory || 'Other Expense';
+  const projCustomSub =
+    document.getElementById('projectCustomCategoryInput')?.value || '';
+  const category =
+    typeof window.LedgerDomain?.formatCategoryKey === 'function'
+      ? window.LedgerDomain.formatCategoryKey(rawProjCat, projCustomSub)
+      : rawProjCat;
   const accountName = state.selectedProjectEntryAccount || 'Cash';
 
   if (amount <= 0) {
@@ -2162,11 +2324,44 @@ function deleteProject(fundId) {
     danger: true,
     onConfirm: async () => {
       const prevProjectsSnapshot = JSON.stringify(state.projects || []);
+      const prevRecordsSnapshot = JSON.stringify(state.records || []);
       const deletedKey = getDeletedProjectsStorageKey();
       addDeletedId(deletedKey, fund.id);
+
+      // Collect all daily ledger records linked to this fund (by entry.record_id or project tag)
+      const linkedRecordIds = new Set();
+      (Array.isArray(fund.entries) ? fund.entries : []).forEach((entry) => {
+        if (entry?.record_id) linkedRecordIds.add(String(entry.record_id));
+      });
+      const recordsToDelete = (state.records || []).filter((r) => {
+        if (!r) return false;
+        if (linkedRecordIds.has(String(r.id))) return true;
+        if (r.project_id && String(r.project_id) === String(fund.id)) return true;
+        const parsedTitle =
+          typeof window.LedgerDomain?.parseProjectNoteTitle === 'function'
+            ? window.LedgerDomain.parseProjectNoteTitle(r.note)
+            : null;
+        return Boolean(parsedTitle && parsedTitle === fund.title);
+      });
+      const removedRecordIdSet = new Set(recordsToDelete.map((r) => String(r.id)));
+
       state.projects = (state.projects || []).filter(
         (p) => String(p.id) !== String(fund.id),
       );
+      if (removedRecordIdSet.size > 0) {
+        state.records = (state.records || []).filter(
+          (r) => !removedRecordIdSet.has(String(r.id)),
+        );
+        try {
+          const userKey = state.user?.id || 'guest';
+          const serverOnly = state.records.filter((r) => !r.isDraft);
+          localStorage.setItem(
+            `ledger_cached_records_${userKey}`,
+            JSON.stringify(serverOnly),
+          );
+        } catch (e) {}
+      }
+
       if (
         state.activeProjectId &&
         String(state.activeProjectId) === String(fund.id)
@@ -2175,25 +2370,65 @@ function deleteProject(fundId) {
       }
       saveProjects(state.projects, false);
       renderSinkingFunds();
+      if (removedRecordIdSet.size > 0) {
+        if (typeof renderTable === 'function') renderTable();
+        if (typeof calculateLocalSummaryMetrics === 'function') {
+          calculateLocalSummaryMetrics();
+        }
+      }
       renderBudgetTracker();
       triggerHaptic(15);
 
       const commitDelete = async () => {
         saveProjects(state.projects, true);
         await LedgerStore.projects.remove(fund.id);
+        if (recordsToDelete.length > 0) {
+          await Promise.allSettled(
+            recordsToDelete.map(async (rec) => {
+              if (rec.image_url && typeof deleteReceiptFromCloud === 'function') {
+                deleteReceiptFromCloud(rec.image_url).catch(() => {});
+              }
+              if (rec.id && !String(rec.id).startsWith('temp-')) {
+                await LedgerStore.records.remove(rec.id);
+              }
+            }),
+          );
+        }
       };
 
       if (typeof window.scheduleUndoableDelete === 'function') {
         window.scheduleUndoableDelete({
-          message: isZh ? '专款卡片已删除' : 'Project card deleted',
-          undoMessage: isZh ? '已撤销删除，专款卡片已还原' : 'Project card restored',
+          message:
+            removedRecordIdSet.size > 0
+              ? isZh
+                ? `专款卡片及 ${removedRecordIdSet.size} 笔关联明细已删除`
+                : `Project card & ${removedRecordIdSet.size} linked records deleted`
+              : isZh
+                ? '专款卡片已删除'
+                : 'Project card deleted',
+          undoMessage: isZh
+            ? '已撤销删除，专款与明细已还原'
+            : 'Project card & records restored',
           onUndo: () => {
             removeDeletedId(deletedKey, fund.id);
             try {
               const restored = JSON.parse(prevProjectsSnapshot);
               if (Array.isArray(restored)) saveProjects(restored, false);
+              const restoredRecords = JSON.parse(prevRecordsSnapshot);
+              if (Array.isArray(restoredRecords)) {
+                state.records = restoredRecords;
+                const userKey = state.user?.id || 'guest';
+                localStorage.setItem(
+                  `ledger_cached_records_${userKey}`,
+                  JSON.stringify(restoredRecords.filter((r) => !r.isDraft)),
+                );
+              }
             } catch (e) {}
             renderSinkingFunds();
+            if (typeof renderTable === 'function') renderTable();
+            if (typeof calculateLocalSummaryMetrics === 'function') {
+              calculateLocalSummaryMetrics();
+            }
             renderBudgetTracker();
           },
           onCommit: commitDelete,

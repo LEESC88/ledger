@@ -288,14 +288,10 @@ function updateSyncStatusUI() {
         : t('sync_offline');
     elements.syncStatusText.textContent = label;
     elements.syncStatusPill.setAttribute('aria-label', label);
-  } else if (pendingCount > 0) {
-    elements.syncStatusPill.className = 'sync-status-pill sync-pill-offline';
-    const label = `${pendingCount} Pending`;
-    elements.syncStatusText.textContent = label;
-    elements.syncStatusPill.setAttribute('aria-label', label);
   } else {
     elements.syncStatusPill.className = 'sync-status-pill sync-pill-online';
-    const label = t('sync_synced');
+    const label =
+      pendingCount > 0 ? `${t('sync_synced')} (${pendingCount})` : t('sync_synced');
     elements.syncStatusText.textContent = label;
     elements.syncStatusPill.setAttribute('aria-label', label);
   }

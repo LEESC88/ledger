@@ -37,6 +37,8 @@ function openCreateModal() {
     amountErrEl.classList.add('hidden');
   }
   if (elements.inputNote) elements.inputNote.value = '';
+  const mainCustomCatInput = document.getElementById('mainCustomCategoryInput');
+  if (mainCustomCatInput) mainCustomCatInput.value = '';
   if (elements.inputDate) {
     elements.inputDate.value = getLocalDateString();
   }
@@ -104,9 +106,13 @@ function openEditRecordModal(id) {
     elements.inputAmount.value = record.amount;
   }
 
-  // 4. Pre-fill Category & Re-render Grid
+  // 4. Pre-fill Category & Re-render Grid (supports "Other Expense - sub" / "Other Income - sub")
+  const catParts =
+    typeof window.LedgerDomain?.parseCategoryParts === 'function'
+      ? window.LedgerDomain.parseCategoryParts(record.category)
+      : { base: record.category || '', sub: '' };
   if (elements.selectCategory) {
-    elements.selectCategory.value = record.category;
+    elements.selectCategory.value = catParts.base;
   }
   renderCategoryGrid(record.type || 'expense');
   if (elements.categoryGridContainer) {
@@ -115,9 +121,12 @@ function openEditRecordModal(id) {
       .forEach((b) => {
         b.classList.toggle(
           'active',
-          b.getAttribute('data-cat-val') === record.category,
+          b.getAttribute('data-cat-val') === catParts.base,
         );
       });
+  }
+  if (typeof syncCustomSubCategoryUI === 'function') {
+    syncCustomSubCategoryUI('main', catParts.base, catParts.sub);
   }
 
   // 5. Pre-fill Payment Account
@@ -292,7 +301,11 @@ function renderCategoryGrid(type) {
     const freqMap = new Map();
     state.records.forEach((r) => {
       if (r && r.type !== 'income' && r.category) {
-        freqMap.set(r.category, (freqMap.get(r.category) || 0) + 1);
+        const baseCat =
+          typeof window.LedgerDomain?.getBaseCategory === 'function'
+            ? window.LedgerDomain.getBaseCategory(r.category)
+            : r.category;
+        freqMap.set(baseCat, (freqMap.get(baseCat) || 0) + 1);
       }
     });
     const top4 = baseList
@@ -341,8 +354,15 @@ function renderCategoryGrid(type) {
           .querySelectorAll('.cat-grid-btn')
           .forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
+        if (typeof syncCustomSubCategoryUI === 'function') {
+          syncCustomSubCategoryUI('main', chosen);
+        }
       });
     });
+
+  if (typeof syncCustomSubCategoryUI === 'function') {
+    syncCustomSubCategoryUI('main', selectedCat);
+  }
 }
 
 /**
@@ -386,6 +406,8 @@ function renderAccountPicker() {
  */
 function setEntryType(type) {
   state.currentType = type;
+  const mainCustomCatInput = document.getElementById('mainCustomCategoryInput');
+  if (mainCustomCatInput) mainCustomCatInput.value = '';
   if (type === 'expense') {
     elements.btnTypeExpense?.classList.add('active');
     elements.btnTypeIncome?.classList.remove('active');
@@ -705,10 +727,13 @@ function updateDynamicCategoryFilterOptions(scopedRecords) {
 
   const totalsByCategory = new Map();
   for (const r of scopedRecords) {
-    const cat = r.category || 'Other';
+    const baseCat =
+      typeof window.LedgerDomain?.getBaseCategory === 'function'
+        ? window.LedgerDomain.getBaseCategory(r.category) || 'Other'
+        : r.category || 'Other';
     totalsByCategory.set(
-      cat,
-      (totalsByCategory.get(cat) || 0) + Number(r.amount || 0),
+      baseCat,
+      (totalsByCategory.get(baseCat) || 0) + Number(r.amount || 0),
     );
   }
 
@@ -812,9 +837,13 @@ function renderTable() {
   updateRecordSortButtonUI();
 
   if (state.selectedCategoryFilter && state.selectedCategoryFilter !== 'all') {
-    filtered = filtered.filter(
-      (r) => (r.category || 'Other') === state.selectedCategoryFilter,
-    );
+    filtered = filtered.filter((r) => {
+      const baseCat =
+        typeof window.LedgerDomain?.getBaseCategory === 'function'
+          ? window.LedgerDomain.getBaseCategory(r.category) || 'Other'
+          : r.category || 'Other';
+      return baseCat === state.selectedCategoryFilter;
+    });
   }
 
   if (state.selectedAccountFilter && state.selectedAccountFilter !== 'all') {
@@ -1193,7 +1222,13 @@ async function handleRecordSubmit(e) {
   const recurringLogId = state.activeRecurringLogId;
 
   const amount = parseAmountInputValue(elements.inputAmount.value);
-  const category = elements.selectCategory.value;
+  const rawBaseCat = elements.selectCategory.value;
+  const customSubVal =
+    document.getElementById('mainCustomCategoryInput')?.value || '';
+  const category =
+    typeof window.LedgerDomain?.formatCategoryKey === 'function'
+      ? window.LedgerDomain.formatCategoryKey(rawBaseCat, customSubVal)
+      : rawBaseCat;
   const date = elements.inputDate.value;
   const note = elements.inputNote.value.trim() || undefined;
 

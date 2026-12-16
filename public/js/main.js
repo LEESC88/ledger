@@ -20,16 +20,53 @@ async function init() {
     });
   });
 
-  // Delegated tap-to-show explanation for all ? info-tip badges (mobile + desktop)
+  // Delegated tap-to-toggle inline explanation banner under section header (with green dot)
   document.addEventListener('click', (e) => {
-    const tipBtn = e.target?.closest?.('.info-tip-badge');
-    if (!tipBtn) return;
-    e.stopPropagation();
-    const key = tipBtn.getAttribute('data-tip-i18n');
-    const msg = (key && typeof t === 'function' ? t(key) : '') || tipBtn.getAttribute('title') || '';
-    if (msg && typeof showToast === 'function') {
-      showToast(msg, false, { duration: 4200 });
+    const closeBtn = e.target?.closest?.('.inline-tip-close');
+    if (closeBtn) {
+      closeBtn.closest('.inline-tip-banner')?.remove();
+      return;
     }
+
+    const tipBtn = e.target?.closest?.('.info-tip-badge');
+    if (!tipBtn) {
+      if (!e.target?.closest?.('.inline-tip-banner')) {
+        document.querySelectorAll('.inline-tip-banner').forEach((el) => el.remove());
+      }
+      return;
+    }
+    e.stopPropagation();
+
+    const anchor =
+      tipBtn.closest('.sinking-tab-toolbar') ||
+      tipBtn.closest('.claims-summary-card') ||
+      tipBtn.closest('.budget-title-line') ||
+      tipBtn.closest('.budget-funds-header') ||
+      tipBtn.parentElement;
+    if (!anchor) return;
+
+    const existing = anchor.nextElementSibling;
+    const isSame =
+      existing &&
+      existing.classList.contains('inline-tip-banner') &&
+      existing.dataset.tipFor === (tipBtn.getAttribute('data-tip-i18n') || tipBtn.getAttribute('title') || '');
+
+    document.querySelectorAll('.inline-tip-banner').forEach((el) => el.remove());
+    if (isSame) return;
+
+    const key = tipBtn.getAttribute('data-tip-i18n');
+    const msg =
+      (key && typeof t === 'function' ? t(key) : '') ||
+      tipBtn.getAttribute('title') ||
+      '';
+    if (!msg) return;
+
+    const banner = document.createElement('div');
+    banner.className = 'inline-tip-banner';
+    banner.setAttribute('role', 'note');
+    banner.dataset.tipFor = key || tipBtn.getAttribute('title') || '';
+    banner.innerHTML = `<span class="inline-tip-dot" aria-hidden="true"></span><span class="inline-tip-text">${escapeHtml(msg)}</span><button type="button" class="inline-tip-close" aria-label="Close">&times;</button>`;
+    anchor.insertAdjacentElement('afterend', banner);
   });
 
   // 2. Create Modal Triggers
@@ -130,6 +167,9 @@ async function init() {
   // 10. Refresh button & Privacy Mode Toggle
   elements.refreshBtn?.addEventListener('click', async () => {
     if (elements.refreshBtn) elements.refreshBtn.disabled = true;
+    const iconSvg = elements.refreshBtn?.querySelector('svg');
+    iconSvg?.classList.add('sync-spinner-icon');
+    const startedAt = Date.now();
     try {
       await Promise.allSettled([
         loadSummary(),
@@ -138,6 +178,10 @@ async function init() {
         fetchProjectsFromBackend(),
         fetchClaimsFromBackend(),
       ]);
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 450) {
+        await new Promise((r) => setTimeout(r, 450 - elapsed));
+      }
       showToast(
         navigator.onLine
           ? state.lang === 'zh'
@@ -149,6 +193,7 @@ async function init() {
         !navigator.onLine,
       );
     } finally {
+      iconSvg?.classList.remove('sync-spinner-icon');
       if (elements.refreshBtn) elements.refreshBtn.disabled = false;
     }
   });

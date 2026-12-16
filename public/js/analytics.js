@@ -114,8 +114,15 @@ function renderBudgetTracker() {
         )
       : Number(state.summary?.totalExpense || 0);
   const totalExpense = budgetScopedExpense;
-  const topUps = getBudgetTopUpTotal(targetMonth);
-  const lockedFunds = getLockedSinkingFundAmount(targetMonth);
+  const topupSummary =
+    typeof getMonthlyTopupFundSummary === 'function'
+      ? getMonthlyTopupFundSummary(
+          state.currentMonth === 'all' ? 'all' : targetMonth,
+        )
+      : { totalTarget: 0, totalSpent: 0 };
+  const topUps = topupSummary.totalTarget || 0;
+  const topupSpent = topupSummary.totalSpent || 0;
+  const lockedFunds = 0;
   const recurringTotal =
     typeof getActiveRecurringTotal === 'function'
       ? getActiveRecurringTotal()
@@ -128,51 +135,21 @@ function renderBudgetTracker() {
     lockedFunds,
     totalExpense: dailyExpense,
     recurringTotal: loggedRecurring,
+    topupSpent,
   });
   const effectiveBudget = budgetPool.effectiveBudget;
-  const totalUsed = budgetPool.totalUsed ?? totalExpense;
+  const totalUsed = budgetPool.totalUsed ?? totalExpense + topupSpent;
   const sym = state.currency || 'RM';
 
-  // Update Formula Row if topups or locked funds exist
+  // Update Formula Row when monthly add-on funds exist
   if (elements.budgetFormulaRow && elements.budgetFormulaText) {
-    if (topUps > 0 || lockedFunds > 0) {
+    if (topUps > 0) {
       elements.budgetFormulaRow.classList.remove('hidden');
-      const effLabel = state.lang === 'zh' ? '有效日常' : 'Effective Daily';
-      elements.budgetFormulaText.textContent =
-        `${t('budget_base_label')}: ${sym} ${formatNumber(baseBudget)} ` +
-        (topUps > 0
-          ? `+ ${t('budget_topup_label')}: ${sym} ${formatNumber(topUps)} `
-          : '') +
-        (lockedFunds > 0
-          ? `- ${t('budget_locked_label')}: ${sym} ${formatNumber(lockedFunds)} `
-          : '') +
-        `= ${effLabel}: ${sym} ${formatNumber(effectiveBudget)}`;
+      const baseLbl = state.lang === 'zh' ? '基础日常' : 'Base Daily';
+      const addLbl = state.lang === 'zh' ? '追加预算专款' : 'Monthly Add-on';
+      elements.budgetFormulaText.textContent = `${baseLbl} ${sym} ${formatNumber(baseBudget)} + ${addLbl} ${sym} ${formatNumber(topUps)} = ${sym} ${formatNumber(effectiveBudget)}`;
     } else {
       elements.budgetFormulaRow.classList.add('hidden');
-    }
-  }
-
-  // Update Striped Locked Bar in Track
-  if (elements.budgetLockedBar) {
-    const totalCapacity = baseBudget + topUps;
-    const lockedPct =
-      totalCapacity > 0
-        ? Math.min(100, Math.round((lockedFunds / totalCapacity) * 100))
-        : 0;
-    elements.budgetLockedBar.style.width = `${lockedPct}%`;
-  }
-
-  // Proactive near-limit / erosion alert
-  if (lockedFunds > 0 && totalExpense > effectiveBudget) {
-    const eroded = totalExpense - effectiveBudget;
-    if (!state._hasAlertedErosion) {
-      state._hasAlertedErosion = true;
-      showToast(
-        state.lang === 'zh'
-          ? `注意：日常消费已超标透支 ${sym} ${formatNumber(eroded)}，侵蚀了专款储备！`
-          : `Alert: Daily spending exceeded by ${sym} ${formatNumber(eroded)}, eroding sinking funds!`,
-        true,
-      );
     }
   }
 
@@ -186,6 +163,25 @@ function renderBudgetTracker() {
     Math.max(budgetPool.dailyPct || 0, 0),
     Math.max(0, 100 - recurringBarWidth),
   );
+  const topupBarWidth = Math.min(
+    Math.max(budgetPool.topupPct || 0, 0),
+    Math.max(0, 100 - recurringBarWidth - dailyBarWidth),
+  );
+
+  // Update Amber Monthly Add-on Bar in Track
+  if (elements.budgetLockedBar) {
+    elements.budgetLockedBar.style.width = `${topupBarWidth}%`;
+    elements.budgetLockedBar.title =
+      topupSpent > 0
+        ? `${t('budget_legend_topup')}: ${sym} ${formatNumber(topupSpent)}`
+        : '';
+  }
+  const budgetLegendLockedItem = document.getElementById(
+    'budgetLegendLockedItem',
+  );
+  if (budgetLegendLockedItem) {
+    budgetLegendLockedItem.classList.toggle('hidden', !(topUps > 0));
+  }
 
   if (elements.budgetPeriodLabel) {
     elements.budgetPeriodLabel.textContent =
@@ -249,14 +245,20 @@ function renderBudgetTracker() {
     }
   } else {
     elements.budgetProgressBar?.classList.add('progress-normal');
-    const remaining = budgetLimit - totalExpense;
+    const remaining = budgetLimit - totalUsed;
     if (elements.budgetRemainingLabel) {
       elements.budgetRemainingLabel.textContent = `${t('remaining')}: ${sym} ${formatNumber(remaining)}`;
     }
   }
 
   if (typeof renderBudgetFundsSection === 'function') {
-    renderBudgetFundsSection(targetMonth, totalExpense, budgetLimit);
+    renderBudgetFundsSection(
+      targetMonth,
+      totalExpense,
+      baseBudget,
+      topUps,
+      topupSpent,
+    );
   }
 }
 

@@ -924,7 +924,7 @@
                 <span
                   class="budget-combined-label"
                   data-i18n="budget_combined_pool_label"
-                  >本月总盘子 (日常 + 专款)</span
+                  >当前总预算</span
                 >
                 <span
                   id="budgetCombinedFormula"
@@ -996,24 +996,6 @@
                       </svg>
                       <span data-i18n="edit_limit">Edit Limit</span>
                     </button>
-                    <button
-                      id="quickTopupBudgetBtn"
-                      class="btn-budget-topup"
-                      title="Top Up Budget"
-                    >
-                      <svg
-                        width="12"
-                        height="12"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                      >
-                        <line x1="12" y1="5" x2="12" y2="19"></line>
-                        <line x1="5" y1="12" x2="19" y2="12"></line>
-                      </svg>
-                      <span data-i18n="budget_top_up_btn">Top Up</span>
-                    </button>
                   </div>
                   <div class="budget-numbers-line">
                     <span class="budget-spent-txt"
@@ -1071,9 +1053,9 @@
                     <span class="budget-legend-dot legend-dot-daily" aria-hidden="true"></span>
                     <span data-i18n="budget_legend_daily">日常已用</span>
                   </span>
-                  <span class="budget-legend-item">
+                  <span id="budgetLegendLockedItem" class="budget-legend-item hidden">
                     <span class="budget-legend-dot legend-dot-locked" aria-hidden="true"></span>
-                    <span data-i18n="budget_legend_locked">锁定专款</span>
+                    <span data-i18n="budget_legend_topup">追加预算专款</span>
                   </span>
                 </div>
                 <div class="budget-status-row">
@@ -1092,7 +1074,37 @@
               </div>
             </div>
 
-            <!-- Separate Dedicated Funds Budget Section (Distinct Color, Never Added to Overall Daily Limit) -->
+            <!-- Monthly Add-On Top-Up Funds Section (Amber — Included in Current Month Daily Budget) -->
+            <div id="budgetTopupFundsSection" class="budget-funds-section is-topup-section hidden">
+              <div class="budget-funds-header">
+                <div class="budget-funds-title-wrap">
+                  <span class="budget-funds-dot is-topup-dot" aria-hidden="true"></span>
+                  <span
+                    class="budget-funds-title"
+                    data-i18n="budget_topup_funds_title"
+                    >本月追加预算专款</span
+                  >
+                  <button
+                    type="button"
+                    class="info-tip-badge"
+                    data-tip-i18n="budget_topup_funds_tip"
+                    aria-label="Monthly add-on funds explanation"
+                    title="当月临时追加的专项预算，会累加至本月日常预算上限并在主进度条中以琥珀黄色显示。"
+                  >
+                    ?
+                  </button>
+                  <span id="budgetTopupFundsCountBadge" class="budget-funds-count-pill is-topup-pill"
+                    >0 项</span
+                  >
+                </div>
+                <span id="budgetTopupFundsSummaryText" class="budget-funds-summary-text mono-amount"
+                  >RM 0.00 / RM 0.00</span
+                >
+              </div>
+              <div id="budgetTopupFundsList" class="budget-funds-list"></div>
+            </div>
+
+            <!-- Separate Independent Reserved Funds Section (Purple — Never Added to Monthly Daily Budget) -->
             <div id="budgetFundsSection" class="budget-funds-section hidden">
               <div class="budget-funds-header">
                 <div class="budget-funds-title-wrap">
@@ -1100,14 +1112,14 @@
                   <span
                     class="budget-funds-title"
                     data-i18n="budget_funds_section_title"
-                    >专款预算</span
+                    >独立预留专款</span
                   >
                   <button
                     type="button"
                     class="info-tip-badge"
                     data-tip-i18n="sinking_fund_empty"
-                    aria-label="Dedicated reserve fund explanation"
-                    title="单独预留的专项预备金（如旅行、换手机、车保养），可选择从日常预算扣除或独立分开核算。"
+                    aria-label="Independent reserve fund explanation"
+                    title="为旅行、买大件、保养等目标单独预留的计划资金，不计入日常每月预算，可自由设定时限。"
                   >
                     ?
                   </button>
@@ -1664,7 +1676,7 @@
                       >Application Version</span
                     >
                     <span id="appVersionBadge" class="version-badge"
-                      >v1.7.2</span
+                      >v1.7.3</span
                     >
                   </div>
                   <p
@@ -1986,6 +1998,21 @@
               ></select>
               <div id="categoryGridContainer" class="category-chip-grid">
                 <!-- Populated dynamically by JS modules -->
+              </div>
+              <div id="mainCustomCategoryWrap" class="custom-subcat-wrap hidden">
+                <div class="custom-subcat-box">
+                  <span id="mainCustomCategoryPrefix" class="custom-subcat-prefix">其他支出 -</span>
+                  <input
+                    type="text"
+                    id="mainCustomCategoryInput"
+                    class="custom-subcat-input"
+                    maxlength="24"
+                    autocomplete="off"
+                    data-i18n-placeholder="custom_subcat_placeholder"
+                    placeholder="自定义子分类"
+                  />
+                </div>
+                <div id="mainCustomCategoryChips" class="custom-subcat-chips hidden"></div>
               </div>
             </div>
 
@@ -2370,7 +2397,7 @@
                   App Update Available
                 </h3>
                 <p class="modal-subtitle">
-                  <span id="inAppUpdateVersionBadge">v1.7.2</span>
+                  <span id="inAppUpdateVersionBadge">v1.7.3</span>
                 </p>
               </div>
             </div>
@@ -2864,6 +2891,7 @@
 
             <!-- Include in Monthly Budget Toggle -->
             <label
+              id="newProjectBudgetToggleCard"
               for="newProjectIncludeBudgetCheck"
               class="project-budget-toggle-card"
             >
@@ -2871,12 +2899,13 @@
                 <span
                   class="project-budget-toggle-title"
                   data-i18n="include_in_monthly_budget_label"
-                  >纳入每月预算</span
+                  >设为本月追加预算专款</span
                 >
                 <span
+                  id="newProjectIncludeBudgetDesc"
                   class="project-budget-toggle-desc"
-                  data-i18n="include_in_monthly_budget_desc"
-                  >开启后会在每月预算页单独显示，不占用日常额度。</span
+                  data-i18n="include_in_monthly_budget_desc_off"
+                  >当前：独立预留专款（紫色），不计入日常额度，可自选时限。</span
                 >
               </div>
               <input
@@ -2887,7 +2916,7 @@
             </label>
 
             <!-- Custom Timeframe / Deadline Picker -->
-            <div class="create-field-group">
+            <div id="newProjectTimeframeGroup" class="create-field-group">
               <label class="field-label" data-i18n="project_timeframe_label"
                 >专款时限</label
               >
@@ -3124,6 +3153,7 @@
               </div>
 
               <label
+                id="editProjectBudgetToggleCard"
                 for="editProjectIncludeBudgetCheck"
                 class="project-budget-toggle-card is-compact"
               >
@@ -3131,7 +3161,13 @@
                   <span
                     class="project-budget-toggle-title"
                     data-i18n="include_in_monthly_budget_label"
-                    >纳入每月预算</span
+                    >设为本月追加预算专款</span
+                  >
+                  <span
+                    id="editProjectIncludeBudgetDesc"
+                    class="project-budget-toggle-desc"
+                    data-i18n="include_in_monthly_budget_desc_off"
+                    >当前：独立预留专款（紫色），不计入日常额度，可自选时限。</span
                   >
                 </div>
                 <input
@@ -3141,7 +3177,7 @@
                 />
               </label>
 
-              <div class="create-field-group">
+              <div id="editProjectTimeframeGroup" class="create-field-group">
                 <label class="field-label" data-i18n="project_timeframe_label"
                   >专款时限</label
                 >
@@ -3342,6 +3378,21 @@
                   id="projectEntryCategoryGrid"
                   class="category-chip-grid project-entry-cat-grid"
                 ></div>
+                <div id="projectCustomCategoryWrap" class="custom-subcat-wrap hidden">
+                  <div class="custom-subcat-box">
+                    <span id="projectCustomCategoryPrefix" class="custom-subcat-prefix">其他支出 -</span>
+                    <input
+                      type="text"
+                      id="projectCustomCategoryInput"
+                      class="custom-subcat-input"
+                      maxlength="24"
+                      autocomplete="off"
+                      data-i18n-placeholder="custom_subcat_placeholder"
+                      placeholder="自定义子分类"
+                    />
+                  </div>
+                  <div id="projectCustomCategoryChips" class="custom-subcat-chips hidden"></div>
+                </div>
               </div>
 
               <!-- Payment Method Selector (same as main ledger) -->
@@ -4444,6 +4495,21 @@
               class="field-select hidden"
             ></select>
             <div id="recurringCategoryGrid" class="category-chip-grid"></div>
+            <div id="recurringCustomCategoryWrap" class="custom-subcat-wrap hidden">
+              <div class="custom-subcat-box">
+                <span id="recurringCustomCategoryPrefix" class="custom-subcat-prefix">其他支出 -</span>
+                <input
+                  type="text"
+                  id="recurringCustomCategoryInput"
+                  class="custom-subcat-input"
+                  maxlength="24"
+                  autocomplete="off"
+                  data-i18n-placeholder="custom_subcat_placeholder"
+                  placeholder="自定义子分类"
+                />
+              </div>
+              <div id="recurringCustomCategoryChips" class="custom-subcat-chips hidden"></div>
+            </div>
           </div>
 
           <!-- Save Project Settings Button -->
