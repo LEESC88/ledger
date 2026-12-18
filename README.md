@@ -34,12 +34,12 @@ Install and run **MonetaX** directly on your Android phone without needing to ho
 
 ---
 
-## What's New in v1.7.3 (Dual-Mode Sinking Funds, Custom Sub-Categories, Top Inline Help Tips & Cascading Fund Delete)
+## What's New in v1.7.4 (4-Layer Android Back Stack, Inline Card History, Repeat-Today & Markdown Release Notes)
 
-* **Dual-Mode Sinking Funds Replacing Legacy Top-Up ([public/js/projects.js](public/js/projects.js), [public/js/analytics.js](public/js/analytics.js), [public/js/domain.mjs](public/js/domain.mjs))**: Removed the redundant `+ Top Up` budget button and unified it with Sinking Funds via `is_monthly_topup`: checked funds act as **Amber Monthly Add-on Funds** (this month only, auto-hiding timeframe picker, adding to the monthly budget limit & main 3-segment progress bar), while unchecked funds remain **Purple Independent Reserve Funds** (custom timeframe, separate section). Upgraded the overview banner to **Current Total Budget**, switched Recurring bar color to **Sky Blue (`#0ea5e9`)**, and preserved 100% compatibility for existing active funds.
-* **Universal Custom Sub-Categories for Other Expense / Other Income ([public/js/domain.mjs](public/js/domain.mjs), [public/js/core.js](public/js/core.js), [public/js/records.js](public/js/records.js), [public/js/projects.js](public/js/projects.js), [public/js/recurring.js](public/js/recurring.js))**: Selecting `Other Expense` or `Other Income` reveals an optional inline sub-category input (e.g. `Other Expense - Repair`) with clickable recent quick chips across Daily Ledger, Sinking Fund entries, and Recurring items—rolling up cleanly into `Other Expense` on the Analytics Donut Chart and category filter with zero database migration.
-* **Top Inline Help Banners, Header Sync Polish & Cascading Fund Cleanup ([public/js/main.js](public/js/main.js), [public/js/sync.js](public/js/sync.js), [public/js/projects.js](public/js/projects.js))**: Upgraded `?` help badges to toggle sleek inline top banners with a unified green dot directly below section titles; made the header network indicator consistently green online / amber offline; added spinning animation feedback on the manual refresh button; and wired deleting an entire Sinking Fund card to cascade-delete its synced daily ledger records (with full 5-second Undo restoration).
-* **v1.7.2 & Earlier Foundation**: Full UI/UX & WCAG AA readability polish, 5-second pauseable Undo bar, keyboard-accessible ledger rows, modal ARIA/focus restoration, fine-grained privacy blur, Top-4 frequent categories, 3-card Settings layout, 0ms optimistic saving, and Android Release-anchored OTA updater.
+* **4-Layer Android Hardware & Gesture Back Navigation ([MainActivity.java](android/app/src/main/java/com/leesc88/ledger/MainActivity.java), [public/js/core.js](public/js/core.js))**: Registered AndroidX `OnBackPressedDispatcher` routed through `window.__handleHardwareBackPress()`—step-by-step closing topmost modals (covering all 16 modals + dropdowns), collapsing active inline card panels or search bars, returning from sub-pages to Ledger home, and requiring a 2-second double-back confirmation before exiting.
+* **Inline Month/History Accordion on Recurring & Sinking Fund Cards ([public/js/recurring.js](public/js/recurring.js), [public/js/projects.js](public/js/projects.js), [public/css/projects-claims.css](public/css/projects-claims.css))**: Tap the summary bar on any Recurring or Sinking Fund card to expand all entries for the current month (automatically falling back to full historical entries when the active month has 0 items) with direct receipt Lightbox preview and privacy-mode blur—no need to open the edit modal just to check dates.
+* **Daily Speed Boosters & Safe Markdown Update Notes ([public/js/domain.mjs](public/js/domain.mjs), [public/js/records.js](public/js/records.js), [public/js/updater.js](public/js/updater.js))**: Added one-tap **Repeat Today** inside the Edit modal, **MoM Expense Delta** badge (`computeMonthOverMonthDelta`), **Top-4 Quick Search Keyword Chips** (`extractTopSearchKeywords`) with safe event delegation, and XSS-safe structured Markdown rendering in the In-App Update modal (33/33 Vitest passing).
+* **v1.7.3 & Earlier Foundation**: Dual-mode Sinking Funds (Monthly Add-on vs Independent Reserve), universal custom sub-categories, top inline `?` help banners, cascading fund cleanup, WCAG AA readability polish, 5-second pauseable Undo bar, multi-image receipts, and JSON backup/restore.
 
 ---
 
@@ -80,7 +80,7 @@ MonetaX follows a clean **Three-Tier Local-First + Dual-Track Persistence** arch
    * **Dual-Source OTA Engine (`public/js/updater.js`)**: Parallel polling against GitHub Releases API and `version.json` with unified `forceUpdate` / `minSupportedVersion` policy evaluation, real-time download progress bridge, and package installer invocation.
    * **Modular Responsive SPA (`4 CSS + 13 Vanilla ES2022 JS/MJS`)**: Zero-virtual-DOM modular architecture (`LedgerDomain` ESM, `LedgerStore` Ports & Adapters, standalone `recurring.js` & `backup.js`), 360° Anti-Peeking privacy mode, Chart.js 4 visual analytics, unified 5-sheet Excel (`.xlsx`) & CSV report exporter, and bilingual i18n (`zh-CN`, `en`).
    * **Local-First Sync Coordinator (`public/js/sync.js`)**: Instant optimistic CRUD with unified offline draft, `metaQueue` auto-replay, pending photo retry queue, and dirty-flag sync for Records, Projects, Recurring Items, Split Claims, and offline `data:image/` receipts.
-   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.7.3`) and resilient local vault with offline replay queues.
+   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.7.4`) and resilient local vault with offline replay queues.
 
 2. **Server Gateway & Cloud Sync Control Layer (服务网关与云同步控制层)**
    * **Release Manifest & Signing**: `version.json` endpoint coupled with CI `[FORCE]` / `[MIN:...]` policy tags and production V1/V2 keystore signatures.
@@ -206,11 +206,11 @@ cd android
 
 ## 🇨🇳 中文文档 (Chinese Documentation)
 
-### v1.7.3 最新版本亮点
-* **双模式专款取代旧「追加预算」(`projects.js` + `analytics.js` + `domain.mjs`)**：移除重复的「+ 追加预算」按钮，通过 `is_monthly_topup` 统一为两种清晰模式——勾选为**琥珀黄「本月追加预算专款」**（仅限当月、自动隐藏时限、额度累加至本月预算上限并在主进度条显示黄色段）；不勾选为**紫色「独立预留专款」**（自选时限、独立区块不占日常额度）。顶栏卡片升级为「当前总预算」，固定周期改用天蓝色（`#0ea5e9`）四色清晰分离，老专款 100% 无痛兼容。
-* **全站通用自定义子分类 (`domain.mjs` + `core.js` + `records.js` + `projects.js` + `recurring.js`)**：在日常记账、专款明细、周期项目三处选中「其他支出」或「其他收入」时，自动展开可选自定义子分类输入框与历史快捷小胶囊（如 `其他支出 - 修车`），分析页环形图与首页分类筛选自动归口至「其他支出」，零数据库迁移。
-* **顶部内联说明条、顶栏状态优化与专款联动删除 (`main.js` + `sync.js` + `projects.js`)**：点击 `?` 改为在各标题正下方就地展开带统一小绿点的说明卡片；顶栏网络状态点在线固定绿灯、离线橙灯；手动刷新按钮新增旋转动画反馈；删除整个专款卡片时同步清理其关联的全部日常总账明细（支持 5 秒撤销连同专款与明细一并还原）。
-* **v1.7.2 及前期基石**：全站可读性与浅色 WCAG AA 对比度优化、5 秒可暂停撤销条、键盘无障碍账单行与弹窗焦点归还、细粒度隐私模糊、高频分类置顶、设置页三卡拆分、0ms 真乐观记账与 Android 端发布态精准校验 OTA。
+### v1.7.4 最新版本亮点
+* **Android 原生返回键 4 层逐级回退 (`MainActivity.java` + `core.js`)**：注册 AndroidX `OnBackPressedDispatcher` 对接 `window.__handleHardwareBackPress()`，手机侧滑/物理返回按 **关闭顶层弹窗（覆盖全部 16 个弹窗）→ 收起卡片展开列表/搜索栏 → 子页面退回明细首页 → 首页 2 秒再按一次退出** 逐级回退，彻底解决误退出问题。
+* **周期 & 专款卡片原地展开当月/历史完整记录 (`recurring.js` + `projects.js`)**：点击卡片上的最近/当月摘要行即可原地展开当月全部明细（当月为 0 笔时自动回退展示全部历史记录），支持直接点开票据大图与防窥模糊，无需进入编辑弹窗翻查日期。
+* **高频效率增强与更新日志 Markdown 排版 (`domain.mjs` + `records.js` + `updater.js`)**：编辑弹窗新增一键「再记一笔（复用为今日）」；首页支出卡片新增 **MoM 环比微标签**；展开搜索栏自动提供近 60 天 **Top 4 高频备注快捷词条**；应用内更新弹窗支持防 XSS 的结构化 Markdown 排版（Vitest 33/33 通过）。
+* **v1.7.3 及前期基石**：双模式专款、全站自定义子分类、顶部内联说明条、专款级联删除、WCAG AA 可读性优化、5 秒可暂停撤销条、多图票据与全量 JSON 备份恢复。
 
 ### 📖 目录
 1. [项目愿景与设计哲学](#-1-项目愿景与设计哲学)
@@ -262,7 +262,7 @@ MonetaX 整体遵循 **“三层拓扑 · 本地优先 · 存储双轨 · 零延
    * **Android 原生容器 (`Capacitor 6`)**：托管原生 WebView，封装 `com.leesc88.ledger://oauth` 深度链接唤醒、原生 `FileProvider` 分享 Intent（支持 XLSX / CSV / ZIP / 收据原图）及 `NativeUpdater` 原生安装器桥接（仅允许 HTTPS 与受信任白名单域名）。
    * **模块化响应式 SPA (`4 CSS + 13 Vanilla ES2022 JS/MJS`)**：零虚拟 DOM 轻量架构，拆分为账单、专款、周期固定 (`recurring.js`)、JSON 备份还原 (`backup.js`)、代垫、分析与设置等模块；支持 360° 防窥私密模式、Chart.js 4 图表、统一 5 工作表 Excel (`.xlsx`) & CSV 导出与中英双语字典。
    * **纯金融计算域 (`LedgerDomain · public/js/domain.mjs`)**：零 DOM 原生 ES Module，集中承载双段月度预算池、月度汇总、连续打卡、AA 分账、专款进度、分期计算、安全算式解析、多图协议与备份校验，配套 Vitest 单元测试。
-   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.7.3`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.7.3`）、`localStorage` 首帧秒开、离线重放队列、弱网照片补传队列与脏标记回推，弱网断网不丢改。
+   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.7.4`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.7.3`）、`localStorage` 首帧秒开、离线重放队列、弱网照片补传队列与脏标记回推，弱网断网不丢改。
 
 2. **Supabase 云端主通道 (`Supabase Cloud Primary Tier`)**：
    * **身份与元数据 (`Google OAuth PKCE + user_metadata`)**：会话自动恢复，云端同步周期项目、代垫期限、预算追加与个人偏好设置。

@@ -1252,6 +1252,71 @@ function renderSinkingFunds() {
           <span class="mono-amount">${pctRaw}%</span>
         </div>
 
+        ${(() => {
+          const monthKey =
+            state.currentMonth === 'all' ? 'all' : state.currentMonth || getCurrentMonthKey();
+          const allFundEntries = normalizeProjectEntries(fund.entries);
+          if (allFundEntries.length === 0) return '';
+          const monthFundEntries = allFundEntries.filter((e) =>
+            monthKey === 'all'
+              ? true
+              : String(e.date || '').startsWith(monthKey),
+          );
+          const usingAllFallback = monthFundEntries.length === 0;
+          const displayEntries = usingAllFallback ? allFundEntries : monthFundEntries;
+          const isZh = state.lang === 'zh';
+          const isExp = Boolean(
+            state.expandedProjectIds &&
+            state.expandedProjectIds.has(String(fund.id)),
+          );
+          const latest = displayEntries[0];
+          const latestAcc = getAccountDisplayLabel(latest.account_name || 'Cash');
+          const summaryText = usingAllFallback
+            ? isZh
+              ? `全部明细 · 最近 ${latest.date} (${latestAcc})`
+              : `All entries · Latest ${latest.date} (${latestAcc})`
+            : isZh
+              ? `当月记录 · 最近 ${latest.date} (${latestAcc})`
+              : `Month log · Latest ${latest.date} (${latestAcc})`;
+          const chevronSvg = `<svg class="card-month-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+          const rowsHtml = isExp
+            ? `<div class="card-inline-entries" onclick="event.stopPropagation()">
+                ${displayEntries
+                  .map((e) => {
+                    const displayDate = usingAllFallback
+                      ? String(e.date || '')
+                      : String(e.date || '').slice(5) || e.date || '';
+                    const acc = getAccountDisplayLabel(e.account_name || 'Cash');
+                    const label = e.title || getCategoryDisplayLabel(e.category);
+                    const receiptBtn = e.image_url
+                      ? `<button type="button" class="card-inline-receipt-btn" onclick="event.stopPropagation(); openProjectEntryReceiptLightbox('${escapeHtml(fund.id)}', '${escapeHtml(e.id)}')" title="${escapeHtml(t('view_receipt'))}" aria-label="${escapeHtml(t('view_receipt'))}">${SVG_ICONS.receipt}</button>`
+                      : '';
+                    return `<div class="card-inline-entry-row">
+                      <span class="card-inline-entry-date mono-amount">${escapeHtml(displayDate)}</span>
+                      <span class="card-inline-entry-main">${escapeHtml(label)} · ${escapeHtml(acc)}${receiptBtn}</span>
+                      <span class="card-inline-entry-amt mono-amount">-${escapeHtml(sym)} ${formatNumber(e.amount)}</span>
+                    </div>`;
+                  })
+                  .join('')}
+              </div>`
+            : '';
+          return `
+            <button
+              type="button"
+              class="card-month-toggle is-project-toggle ${isExp ? 'is-expanded' : ''}"
+              aria-expanded="${isExp ? 'true' : 'false'}"
+              onclick="event.stopPropagation(); toggleProjectMonthEntries('${escapeHtml(fund.id)}')"
+            >
+              <span class="card-month-toggle-text">${escapeHtml(summaryText)}</span>
+              <span class="card-month-toggle-meta">
+                <span class="card-month-count-pill">${isZh ? `${displayEntries.length} 笔` : `${displayEntries.length}`}</span>
+                ${chevronSvg}
+              </span>
+            </button>
+            ${rowsHtml}
+          `;
+        })()}
+
         <div class="project-card-footer-meta">
           <span class="project-card-hint">${t('project_card_tap_hint')}</span>
           <div class="project-card-actions" style="margin-top: 0;">
@@ -1265,6 +1330,18 @@ function renderSinkingFunds() {
 }
 
 // Modals: New Project
+window.toggleProjectMonthEntries = function (fundId) {
+  if (!state.expandedProjectIds) state.expandedProjectIds = new Set();
+  const key = String(fundId);
+  if (state.expandedProjectIds.has(key)) {
+    state.expandedProjectIds.delete(key);
+  } else {
+    state.expandedProjectIds.add(key);
+  }
+  triggerHaptic(8);
+  renderSinkingFunds();
+};
+
 function openNewProjectModal() {
   triggerHaptic(10);
   if (!elements.newProjectModal) return;
@@ -1512,11 +1589,17 @@ async function handleProjectReceiptFileSelected(e) {
   return getProjectReceiptStripCtrl()?.handleFilesSelected(e);
 }
 
-function openProjectEntryReceiptLightbox(entryId) {
-  const fund = getActiveDetailProject();
+function openProjectEntryReceiptLightbox(fundIdOrEntryId, maybeEntryId) {
+  const hasFundId = typeof maybeEntryId !== 'undefined' && maybeEntryId !== null;
+  const fund = hasFundId
+    ? (state.projects || []).find(
+        (p) => String(p.id) === String(fundIdOrEntryId),
+      )
+    : getActiveDetailProject();
+  const targetEntryId = hasFundId ? maybeEntryId : fundIdOrEntryId;
   if (!fund) return;
   const entries = normalizeProjectEntries(fund.entries);
-  const entry = entries.find((item) => String(item.id) === String(entryId));
+  const entry = entries.find((item) => String(item.id) === String(targetEntryId));
   if (!entry || !entry.image_url || typeof openReceiptLightbox !== 'function') {
     return;
   }

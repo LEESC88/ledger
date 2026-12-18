@@ -1,8 +1,8 @@
 {
-  "version": "1.7.3",
+  "version": "1.7.4",
   "minSupportedVersion": "1.5.8",
   "forceUpdate": false,
-  "releaseDate": "2026-12-16",
+  "releaseDate": "2026-12-18",
   "apkUrl": "https://github.com/LEESC88/ledger/releases/latest/download/MonetaX.apk",
-  "notes": "MonetaX v1.7.3: Unified dual-mode Sinking Funds (Amber Monthly Add-on Fund vs Purple Independent Reserve Fund) replacing legacy Top-Up Budget, upgraded Current Total Budget overview & Sky Blue recurring color, universal custom sub-categories for Other Expense / Other Income with recent quick chips, inline top ? help banners with green dot, spinning refresh button feedback, and cascading ledger cleanup when deleting an entire Sinking Fund."
+  "notes": "### MonetaX v1.7.4\n- **4-Layer Android Back Navigation**: Hardware/gesture back now closes modals, collapses inline panels, returns to Ledger home, and requires double-back within 2s to exit.\n- **Inline Month History on Cards**: Tap the summary row on Recurring or Sinking Fund cards to expand all month (or historical) entries with direct receipt Lightbox viewing.\n- **Daily Speed Boosters**: Added Repeat Today button in Edit Modal, Expense MoM delta badge, and Top-4 quick search keyword chips.\n- **Structured Release Notes**: In-app update modal now safely renders Markdown headings, bullet lists, bold text, and inline code."
 }

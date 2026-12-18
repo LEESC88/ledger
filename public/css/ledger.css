@@ -838,7 +838,7 @@
 
   .ledger-table td {
     padding: 0;
-    border-bottom: none;
+    border: none !important;
     width: auto !important;
   }
 
@@ -2043,4 +2043,101 @@ body.privacy-active .receipt-lightbox-img:active {
 .custom-subcat-chip:hover {
   border-color: var(--brand-cyan);
   color: var(--brand-cyan);
+}
+
+/* v1.7.4 MoM Expense Delta Badge, Quick Search Chips & Repeat Today Action */
+.kpi-mini-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.kpi-mom-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+
+.kpi-mom-badge.is-down {
+  background: var(--income-subtle);
+  color: var(--income-green);
+}
+
+.kpi-mom-badge.is-up {
+  background: var(--expense-subtle);
+  color: var(--expense-rose);
+}
+
+.kpi-mom-badge.is-flat {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+body.privacy-active .kpi-mom-badge {
+  filter: blur(5px);
+  user-select: none;
+}
+
+.quick-search-chips {
+  width: 100%;
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.quick-search-chip {
+  border: 1px solid var(--border-card);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border-radius: var(--radius-full);
+  padding: 3px 10px;
+  font-size: 0.74rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background var(--transition-quick), border-color var(--transition-quick);
+}
+
+.quick-search-chip:hover,
+.quick-search-chip.is-active {
+  background: var(--brand-cyan-subtle);
+  border-color: var(--brand-cyan);
+  color: var(--brand-cyan);
+}
+
+.create-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.create-action-row .create-submit-btn {
+  flex: 1;
+}
+
+.btn-duplicate-today {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-input);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--transition-quick), border-color var(--transition-quick);
+}
+
+.btn-duplicate-today:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-focus);
 }

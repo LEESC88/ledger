@@ -89,6 +89,82 @@ function closeInAppUpdateModal(fromPopState = false) {
   popModalHistoryIfCleared(fromPopState === true);
 }
 
+function formatInlineUpdateMarkdown(escapedText) {
+  return escapedText
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code class="update-notes-code">$1</code>');
+}
+
+/**
+ * Safely render Markdown (or legacy single-line semicolon/bullet) release notes into structured HTML.
+ * Escapes all raw HTML first to prevent XSS.
+ */
+function renderUpdateNotesHtml(rawNotes) {
+  const cleaned = String(rawNotes || '')
+    .replace(/\r\n/g, '\n')
+    .trim();
+  if (!cleaned) return '';
+
+  let lines = cleaned.split('\n');
+
+  // If notes arrived as one dense single line (e.g., legacy version.json), split cleanly into bullets
+  if (lines.length === 1 && cleaned.length > 60) {
+    const prefixMatch = cleaned.match(/^(MonetaX\s+v[\d.]+[^:：]*[:：])\s*(.+)$/i);
+    const bodyText = prefixMatch ? prefixMatch[2] : cleaned;
+    const parts = bodyText
+      .split(/\s*(?:;|；|•|\s+-\s+)\s*/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length >= 2) {
+      lines = [
+        ...(prefixMatch ? [`### ${prefixMatch[1].replace(/[:：]$/, '')}`] : []),
+        ...parts.map((p) => `- ${p}`),
+      ];
+    }
+  }
+
+  const htmlBlocks = [];
+  let listItems = [];
+  const flushList = () => {
+    if (listItems.length > 0) {
+      htmlBlocks.push(
+        `<ul class="update-notes-list">${listItems.join('')}</ul>`,
+      );
+      listItems = [];
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || /^---+$/.test(line)) {
+      flushList();
+      continue;
+    }
+    const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      flushList();
+      htmlBlocks.push(
+        `<div class="update-notes-heading">${formatInlineUpdateMarkdown(escapeHtml(headingMatch[1]))}</div>`,
+      );
+      continue;
+    }
+    const bulletMatch = line.match(/^(?:[-*•]|(?:\d+\.))\s+(.+)$/);
+    if (bulletMatch) {
+      listItems.push(
+        `<li>${formatInlineUpdateMarkdown(escapeHtml(bulletMatch[1]))}</li>`,
+      );
+      continue;
+    }
+    flushList();
+    htmlBlocks.push(
+      `<p class="update-notes-p">${formatInlineUpdateMarkdown(escapeHtml(line))}</p>`,
+    );
+  }
+  flushList();
+
+  return htmlBlocks.join('');
+}
+
 function showUpdateAvailablePrompt(
   versionLabel,
   apkUrl,
@@ -103,11 +179,12 @@ function showUpdateAvailablePrompt(
     elements.inAppUpdateVersionBadge.textContent = `v${versionLabel}`;
   }
   if (elements.inAppUpdateNotes) {
-    elements.inAppUpdateNotes.textContent =
+    const displayNotes =
       notes ||
       (state.lang === 'zh'
         ? `发现新版本 v${versionLabel}，支持应用内极速下载与自动安装。`
         : `New version v${versionLabel} is ready with in-app fast download and auto-install.`);
+    elements.inAppUpdateNotes.innerHTML = renderUpdateNotesHtml(displayNotes);
   }
 
   if (elements.updateBannerText) {

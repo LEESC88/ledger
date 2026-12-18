@@ -412,7 +412,10 @@
               </div>
             </div>
             <div class="kpi-mini-card kpi-mini-expense">
-              <span class="kpi-mini-label" data-i18n="expense">Expense</span>
+              <div class="kpi-mini-label-row">
+                <span class="kpi-mini-label" data-i18n="expense">Expense</span>
+                <span id="expenseMomBadge" class="kpi-mom-badge hidden"></span>
+              </div>
               <div class="kpi-mini-val text-expense">
                 <span class="currency-sym">&minus;RM</span>
                 <span id="totalExpenseValue">0.00</span>
@@ -607,6 +610,7 @@
               <span id="searchResultCount" class="search-result-count hidden"
                 >0</span
               >
+              <div id="quickSearchChips" class="quick-search-chips hidden"></div>
             </div>
 
             <!-- 2-Year Receipt Photo Retention 7-Day Grace Period Banner (Phase 3) -->
@@ -1676,7 +1680,7 @@
                       >Application Version</span
                     >
                     <span id="appVersionBadge" class="version-badge"
-                      >v1.7.3</span
+                      >v1.7.4</span
                     >
                   </div>
                   <p
@@ -2329,26 +2333,49 @@
               </div>
             </div>
 
-            <!-- Submit Button -->
-            <button
-              type="submit"
-              id="submitBtn"
-              class="btn-submit create-submit-btn"
-            >
-              <span data-i18n="commit_btn">Save Transaction</span>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.4"
-                stroke-linecap="round"
-                stroke-linejoin="round"
+            <!-- Submit & Optional Duplicate-for-Today Action Row -->
+            <div class="create-action-row">
+              <button
+                type="button"
+                id="duplicateTodayBtn"
+                class="btn-duplicate-today hidden"
+                onclick="duplicateEditingRecordForToday()"
               >
-                <polyline points="20 6 9 17 4 12"></polyline>
-              </svg>
-            </button>
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+                </svg>
+                <span id="duplicateTodayBtnText">Repeat Today</span>
+              </button>
+              <button
+                type="submit"
+                id="submitBtn"
+                class="btn-submit create-submit-btn"
+              >
+                <span data-i18n="commit_btn">Save Transaction</span>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
+            </div>
           </form>
         </div>
       </div>
@@ -2397,7 +2424,7 @@
                   App Update Available
                 </h3>
                 <p class="modal-subtitle">
-                  <span id="inAppUpdateVersionBadge">v1.7.3</span>
+                  <span id="inAppUpdateVersionBadge">v1.7.4</span>
                 </p>
               </div>
             </div>

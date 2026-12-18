@@ -7,7 +7,7 @@
  * ============================================================================
  */
 // Current Client Release Version
-const APP_VERSION = '1.7.3';
+const APP_VERSION = '1.7.4';
 
 // Default BaaS Cloud Configuration (Decoded from safe payload, overridable by window.__ENV__)
 const SUPABASE_DEFAULT_CONFIG = {
@@ -208,6 +208,8 @@ let state = {
   recurringItems: [],
   editingRecurringId: null,
   activeRecurringLogId: null,
+  expandedRecurringIds: new Set(),
+  expandedProjectIds: new Set(),
   budgetTopUps: {},
   activeProjectTab: 'sinking',
   activeProjectId: null,
@@ -927,6 +929,9 @@ function hasAnyOpenModal() {
     elements.editClaimModal,
     elements.projectDetailModal,
     elements.newProjectModal,
+    elements.recurringModal,
+    document.getElementById('jsonExportModal'),
+    document.getElementById('jsonImportModal'),
     elements.budgetModal,
     elements.exportFormatModal,
     elements.retentionModal,
@@ -1043,6 +1048,35 @@ function closeTopmostActiveModal(fromPopState = false) {
     return true;
   }
   if (
+    elements.recurringModal &&
+    !elements.recurringModal.classList.contains('hidden')
+  ) {
+    if (typeof closeRecurringModal === 'function') {
+      closeRecurringModal(fromPopState);
+    } else {
+      elements.recurringModal.classList.add('hidden');
+    }
+    return true;
+  }
+  const jsonExportEl = document.getElementById('jsonExportModal');
+  if (jsonExportEl && !jsonExportEl.classList.contains('hidden')) {
+    if (typeof closeJsonExportModal === 'function') {
+      closeJsonExportModal();
+    } else {
+      jsonExportEl.classList.add('hidden');
+    }
+    return true;
+  }
+  const jsonImportEl = document.getElementById('jsonImportModal');
+  if (jsonImportEl && !jsonImportEl.classList.contains('hidden')) {
+    if (typeof closeJsonImportModal === 'function') {
+      closeJsonImportModal();
+    } else {
+      jsonImportEl.classList.add('hidden');
+    }
+    return true;
+  }
+  if (
     elements.budgetModal &&
     !elements.budgetModal.classList.contains('hidden')
   ) {
@@ -1117,6 +1151,73 @@ function initModalBackAndEscapeGuards() {
     }
   });
 }
+
+let lastHardwareBackExitPromptAt = 0;
+
+/**
+ * Unified 4-layer Android hardware/gesture back handler:
+ * 1. Close topmost active modal / lightbox / dropdown
+ * 2. Collapse expanded inline card history or ledger filter bar
+ * 3. Return from sub-page (projects / analytics / settings) to ledger home
+ * 4. Double-back within 2s on ledger home to exit app
+ */
+window.__handleHardwareBackPress = function () {
+  if (closeTopmostActiveModal(false)) {
+    return 'handled';
+  }
+
+  if (
+    state.currentPage === 'projects' &&
+    state.activeProjectTab === 'recurring' &&
+    state.expandedRecurringIds &&
+    state.expandedRecurringIds.size > 0
+  ) {
+    state.expandedRecurringIds.clear();
+    if (typeof renderRecurringItems === 'function') renderRecurringItems();
+    return 'handled';
+  }
+  if (
+    state.currentPage === 'projects' &&
+    state.activeProjectTab === 'sinking' &&
+    state.expandedProjectIds &&
+    state.expandedProjectIds.size > 0
+  ) {
+    state.expandedProjectIds.clear();
+    if (typeof renderSinkingFunds === 'function') renderSinkingFunds();
+    return 'handled';
+  }
+
+  const filterBar = document.getElementById('ledgerSearchBar');
+  if (
+    state.currentPage === 'ledger' &&
+    filterBar &&
+    !filterBar.classList.contains('is-collapsed') &&
+    typeof toggleLedgerFilterBar === 'function'
+  ) {
+    toggleLedgerFilterBar(false);
+    return 'handled';
+  }
+
+  if (state.currentPage && state.currentPage !== 'ledger') {
+    switchAppPage('ledger');
+    return 'handled';
+  }
+
+  const now = Date.now();
+  if (now - lastHardwareBackExitPromptAt < 2000) {
+    lastHardwareBackExitPromptAt = 0;
+    return 'exit';
+  }
+  lastHardwareBackExitPromptAt = now;
+  showToast(
+    state.lang === 'zh'
+      ? '再按一次退出 MonetaX'
+      : 'Press back again to exit MonetaX',
+    false,
+    2000,
+  );
+  return 'handled';
+};
 
 /**
  * Switch Active Page View (ledger | analytics | settings)

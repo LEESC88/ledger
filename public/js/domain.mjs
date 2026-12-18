@@ -640,6 +640,69 @@ function getBaseCategory(raw) {
   return parseCategoryParts(raw).base;
 }
 
+/**
+ * 21. 计算当月支出较上月的环比变化（MoM）
+ *     上月无支出或查看全部月份时返回 null，避免无意义百分比
+ */
+function computeMonthOverMonthDelta(records, targetMonth) {
+  if (!targetMonth || targetMonth === 'all' || !/^\d{4}-\d{2}$/.test(targetMonth)) {
+    return null;
+  }
+  const [yStr, mStr] = targetMonth.split('-');
+  const year = Number(yStr);
+  const month = Number(mStr);
+  const prevDate = new Date(year, month - 2, 1);
+  const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+
+  let currentExpense = 0;
+  let prevExpense = 0;
+  for (const r of records || []) {
+    if (!r || r.type !== 'expense' || !r.date) continue;
+    const amt = Number(r.amount) || 0;
+    if (String(r.date).startsWith(targetMonth)) {
+      currentExpense += amt;
+    } else if (String(r.date).startsWith(prevMonth)) {
+      prevExpense += amt;
+    }
+  }
+  currentExpense = roundCurrency(currentExpense);
+  prevExpense = roundCurrency(prevExpense);
+  if (prevExpense <= 0) return null;
+
+  const deltaPercent = Math.round(((currentExpense - prevExpense) / prevExpense) * 100);
+  const direction = deltaPercent > 0 ? 'up' : deltaPercent < 0 ? 'down' : 'flat';
+  return { currentExpense, prevExpense, prevMonth, deltaPercent, direction };
+}
+
+/**
+ * 22. 从近 N 天记录中提取高频搜索关键词（剔除空值与专款标签前缀）
+ */
+function extractTopSearchKeywords(
+  records,
+  maxCount = 4,
+  daysWindow = 60,
+  todayStr = null,
+) {
+  const baseDate = todayStr ? new Date(`${todayStr}T00:00:00`) : new Date();
+  const cutoff = new Date(baseDate.getTime() - daysWindow * 24 * 60 * 60 * 1000);
+  const cutoffStr = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
+
+  const counts = new Map();
+  for (const r of records || []) {
+    if (!r || !r.note) continue;
+    if (r.date && String(r.date).slice(0, 10) < cutoffStr) continue;
+    const clean = String(r.note)
+      .replace(/\[(?:专款:|专款\s*·\s*|Fund\s*·\s*)[^\]]+\]\s*/g, '')
+      .trim();
+    if (clean.length < 2 || clean.length > 20) continue;
+    counts.set(clean, (counts.get(clean) || 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, maxCount)
+    .map(([kw]) => kw);
+}
+
 const LedgerDomain = {
   roundCurrency,
   computeMonthlySummary,
@@ -663,6 +726,8 @@ const LedgerDomain = {
   parseCategoryParts,
   formatCategoryKey,
   getBaseCategory,
+  computeMonthOverMonthDelta,
+  extractTopSearchKeywords,
 };
 
 export {
@@ -688,6 +753,8 @@ export {
   parseCategoryParts,
   formatCategoryKey,
   getBaseCategory,
+  computeMonthOverMonthDelta,
+  extractTopSearchKeywords,
   LedgerDomain,
 };
 

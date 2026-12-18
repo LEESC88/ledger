@@ -2172,3 +2172,132 @@ html.has-auth-session #appLayout {
     overflow-y: auto;
   }
 }
+
+/* ==========================================================================
+   15. INLINE MONTH HISTORY ACCORDION (Recurring & Project Cards)
+   ========================================================================== */
+
+.card-month-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid var(--border-card);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-size: 0.76rem;
+  font-family: inherit;
+  transition: background var(--transition-quick), border-color var(--transition-quick);
+}
+
+.card-month-toggle:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-focus);
+}
+
+.card-month-toggle.is-project-toggle {
+  margin-top: 8px;
+}
+
+.card-month-toggle-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-month-toggle-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.card-month-count-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--brand-cyan-subtle);
+  color: var(--brand-cyan);
+}
+
+[data-theme='dark'] .card-month-count-pill {
+  background: rgba(20, 184, 166, 0.16);
+  color: #5eead4;
+}
+
+.card-month-chevron {
+  transition: transform 0.18s ease;
+  color: var(--text-muted);
+}
+
+.card-month-toggle.is-expanded .card-month-chevron {
+  transform: rotate(180deg);
+}
+
+.card-inline-entries {
+  margin-top: 6px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.card-inline-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 0.76rem;
+  border-bottom: 1px solid var(--border-card);
+}
+
+.card-inline-entry-row:last-child {
+  border-bottom: none;
+}
+
+.card-inline-entry-date {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  flex-shrink: 0;
+}
+
+.card-inline-entry-main {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.card-inline-entry-amt {
+  color: var(--expense-rose);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.card-inline-receipt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--brand-cyan);
+  padding: 2px;
+  cursor: pointer;
+}
+
+body.privacy-active .card-inline-entry-amt {
+  filter: blur(5.5px);
+  user-select: none;
+}

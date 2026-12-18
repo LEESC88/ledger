@@ -9,6 +9,7 @@ import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import java.io.BufferedInputStream;
@@ -33,6 +34,36 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         cleanupOldUpdateApk();
         handleIncomingOAuthIntent(getIntent());
+        registerHardwareBackHandler();
+    }
+
+    /**
+     * Route Android hardware / gesture back presses through the web app's 4-layer back stack
+     * (modals -> inline panels -> sub-pages -> double-back exit on ledger home).
+     */
+    private void registerHardwareBackHandler() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = (getBridge() != null) ? getBridge().getWebView() : null;
+                if (webView == null) {
+                    finish();
+                    return;
+                }
+                webView.evaluateJavascript(
+                    "(function(){ try { return typeof window.__handleHardwareBackPress === 'function' ? window.__handleHardwareBackPress() : 'exit'; } catch (e) { return 'handled'; } })()",
+                    value -> {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        if (value != null && value.contains("handled")) {
+                            return;
+                        }
+                        finish();
+                    }
+                );
+            }
+        });
     }
 
     @Override
@@ -119,7 +150,7 @@ public class MainActivity extends BridgeActivity {
                         conn.setConnectTimeout(15000);
                         conn.setReadTimeout(30000);
                         conn.setInstanceFollowRedirects(false);
-                        conn.setRequestProperty("User-Agent", "MonetaX-Android-Client/1.7.3");
+                        conn.setRequestProperty("User-Agent", "MonetaX-Android-Client/1.7.4");
 
                         int responseCode = conn.getResponseCode();
                         if (responseCode == HttpURLConnection.HTTP_MOVED_PERM

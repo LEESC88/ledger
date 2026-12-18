@@ -1028,6 +1028,63 @@ function renderRecurringItems() {
         metaEquation = isZh ? '暂无历史记录' : 'No records yet';
       }
 
+      const monthEntries = entries.filter((e) =>
+        monthKey === 'all'
+          ? true
+          : String(e.date || '').startsWith(monthKey),
+      );
+      const usingAllFallback = monthEntries.length === 0 && entries.length > 0;
+      const displayEntries = usingAllFallback ? entries : monthEntries;
+      const isExpanded = Boolean(
+        state.expandedRecurringIds &&
+        state.expandedRecurringIds.has(String(item.id)),
+      );
+      const chevronSvg = `<svg class="card-month-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+      const pillLabel = usingAllFallback
+        ? isZh
+          ? `历史 ${displayEntries.length} 笔`
+          : `${displayEntries.length} total`
+        : isZh
+          ? `当月 ${displayEntries.length} 笔`
+          : `${displayEntries.length} in mo`;
+      const metaRowHtml =
+        displayEntries.length > 0
+          ? `<button
+              type="button"
+              class="project-math-equation card-month-toggle ${isExpanded ? 'is-expanded' : ''}"
+              aria-expanded="${isExpanded ? 'true' : 'false'}"
+              onclick="event.stopPropagation(); toggleRecurringMonthEntries('${escapeHtml(item.id)}')"
+            >
+              <span class="card-month-toggle-text">${escapeHtml(metaEquation)}</span>
+              <span class="card-month-toggle-meta">
+                <span class="card-month-count-pill">${pillLabel}</span>
+                ${chevronSvg}
+              </span>
+            </button>`
+          : `<div class="project-math-equation">${escapeHtml(metaEquation)}</div>`;
+      const inlineEntriesHtml =
+        isExpanded && displayEntries.length > 0
+          ? `<div class="card-inline-entries" onclick="event.stopPropagation()">
+              ${displayEntries
+                .map((e) => {
+                  const displayDate = usingAllFallback
+                    ? String(e.date || '')
+                    : String(e.date || '').slice(5) || e.date || '';
+                  const acc = getAccountDisplayLabel(e.account_name || 'Cash');
+                  const label = e.note || item.title || '';
+                  const receiptBtn = e.image_url
+                    ? `<button type="button" class="card-inline-receipt-btn" onclick="event.stopPropagation(); openRecurringEntryReceiptLightbox('${escapeHtml(item.id)}', '${escapeHtml(e.id)}')" title="${escapeHtml(t('view_receipt'))}" aria-label="${escapeHtml(t('view_receipt'))}">${SVG_ICONS.receipt}</button>`
+                    : '';
+                  return `<div class="card-inline-entry-row">
+                    <span class="card-inline-entry-date mono-amount">${escapeHtml(displayDate)}</span>
+                    <span class="card-inline-entry-main">${escapeHtml(label)} · ${escapeHtml(acc)}${receiptBtn}</span>
+                    <span class="card-inline-entry-amt mono-amount">-${escapeHtml(sym)} ${formatNumber(e.amount)}</span>
+                  </div>`;
+                })
+                .join('')}
+            </div>`
+          : '';
+
       return `
         <div
           class="project-card is-clickable"
@@ -1069,7 +1126,8 @@ function renderRecurringItems() {
             </div>
           </div>
 
-          <div class="project-math-equation">${escapeHtml(metaEquation)}</div>
+          ${metaRowHtml}
+          ${inlineEntriesHtml}
           ${installmentBarHtml}
 
           <div class="project-card-footer-meta">
@@ -1090,6 +1148,18 @@ function renderRecurringItems() {
     })
     .join('');
 }
+
+window.toggleRecurringMonthEntries = function (itemId) {
+  if (!state.expandedRecurringIds) state.expandedRecurringIds = new Set();
+  const key = String(itemId);
+  if (state.expandedRecurringIds.has(key)) {
+    state.expandedRecurringIds.delete(key);
+  } else {
+    state.expandedRecurringIds.add(key);
+  }
+  triggerHaptic(8);
+  renderRecurringItems();
+};
 
 window.openRecurringEntryReceiptLightbox = function (itemId, entryId) {
   const item = (state.recurringItems || []).find(

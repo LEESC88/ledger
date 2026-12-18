@@ -539,4 +539,36 @@ describe('LedgerDomain (Pure Financial Calculations)', () => {
       { category: 'Other Expense', amount: 200 },
     ]);
   });
+
+  it('computes month-over-month expense delta and returns null when previous month has no expense', () => {
+    const records = [
+      { type: 'expense', amount: 1000, date: '2026-11-10' },
+      { type: 'expense', amount: 880, date: '2026-12-05' },
+      { type: 'income', amount: 5000, date: '2026-12-01' },
+    ];
+    expect(domain.computeMonthOverMonthDelta(records, '2026-12')).toEqual({
+      currentExpense: 880,
+      prevExpense: 1000,
+      prevMonth: '2026-11',
+      deltaPercent: -12,
+      direction: 'down',
+    });
+    expect(domain.computeMonthOverMonthDelta(records, '2026-11')).toBeNull();
+    expect(domain.computeMonthOverMonthDelta(records, 'all')).toBeNull();
+  });
+
+  it('extracts top frequent recent search keywords while stripping project tags', () => {
+    const records = [
+      { date: '2026-12-15', note: 'Grab 咖啡' },
+      { date: '2026-12-14', note: 'Grab 咖啡' },
+      { date: '2026-12-13', note: '[专款 · 日本游] 机票' },
+      { date: '2026-12-12', note: '加油' },
+      { date: '2026-12-11', note: '加油' },
+      { date: '2026-12-10', note: '加油' },
+      { date: '2026-08-01', note: '旧账单不计入' },
+    ];
+    expect(
+      domain.extractTopSearchKeywords(records, 3, 60, '2026-12-18'),
+    ).toEqual(['加油', 'Grab 咖啡', '机票']);
+  });
 });

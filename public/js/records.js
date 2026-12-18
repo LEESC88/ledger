@@ -183,7 +183,15 @@ function openEditRecordModal(id) {
     setEntryMoreOptionsExpanded(false);
   }
 
-  // 8. Open Sheet
+  // 8. Open Sheet + show Duplicate-for-Today helper button
+  const dupBtn = document.getElementById('duplicateTodayBtn');
+  const dupText = document.getElementById('duplicateTodayBtnText');
+  if (dupBtn) {
+    dupBtn.classList.remove('hidden');
+    if (dupText) {
+      dupText.textContent = state.lang === 'zh' ? '再记一笔' : 'Repeat Today';
+    }
+  }
   elements.createEntryModal?.classList.remove('hidden');
   pushModalHistoryState();
   setTimeout(() => {
@@ -195,6 +203,7 @@ window.openEditRecordModal = openEditRecordModal;
 
 function closeCreateModal(fromPopState = false) {
   elements.createEntryModal?.classList.add('hidden');
+  document.getElementById('duplicateTodayBtn')?.classList.add('hidden');
   state.editingRecordId = null;
   state.activeRecurringLogId = null;
   elements.createEntryModal
@@ -820,6 +829,9 @@ function updateRecordSortButtonUI() {
  * Render Audit Ledger Table
  */
 function renderTable() {
+  if (typeof updateExpenseMomBadge === 'function') {
+    updateExpenseMomBadge();
+  }
   if (!elements.recordsTbody) return;
   let filtered = state.records;
 
@@ -1768,6 +1780,111 @@ async function handleRecordSubmit(e) {
 /**
  * Toggle Collapsible Home Search & Filter Bar + Active Filter Dot
  */
+function duplicateEditingRecordForToday() {
+  if (!state.editingRecordId) return;
+  triggerHaptic(12);
+  state.editingRecordId = null;
+  document.getElementById('duplicateTodayBtn')?.classList.add('hidden');
+  if (elements.inputDate) {
+    elements.inputDate.value = getLocalDateString(new Date());
+  }
+  if (elements.createModalTitle) {
+    elements.createModalTitle.textContent = t('create_modal_title');
+  }
+  if (elements.createModalSubtitle) {
+    elements.createModalSubtitle.textContent = t('create_modal_sub');
+  }
+  const submitSpan = elements.submitBtn?.querySelector('span');
+  if (submitSpan) {
+    submitSpan.textContent = t('commit_btn');
+  }
+  if (typeof clearPendingReceipt === 'function') {
+    clearPendingReceipt();
+  }
+  showToast(
+    state.lang === 'zh'
+      ? '已复用为今日新账单，确认后点保存'
+      : 'Copied as new entry for today — tap Save',
+  );
+}
+window.duplicateEditingRecordForToday = duplicateEditingRecordForToday;
+
+function renderQuickSearchChips() {
+  const container = document.getElementById('quickSearchChips');
+  if (!container) return;
+  if (typeof window.LedgerDomain?.extractTopSearchKeywords !== 'function') {
+    container.classList.add('hidden');
+    return;
+  }
+  const keywords = window.LedgerDomain.extractTopSearchKeywords(
+    state.records || [],
+    4,
+    60,
+    getLocalDateString(new Date()),
+  );
+  if (keywords.length === 0) {
+    container.innerHTML = '';
+    container.classList.add('hidden');
+    return;
+  }
+  const activeQ = (elements.searchInput?.value || '').trim();
+  container.classList.remove('hidden');
+  container.innerHTML = keywords
+    .map((kw) => {
+      const active = activeQ === kw ? 'is-active' : '';
+      return `<button type="button" class="quick-search-chip ${active}" data-kw="${escapeHtml(kw)}">${escapeHtml(kw)}</button>`;
+    })
+    .join('');
+  if (!container.dataset.delegated) {
+    container.dataset.delegated = '1';
+    container.addEventListener('click', (evt) => {
+      const btn = evt.target.closest('.quick-search-chip');
+      if (!btn) return;
+      applyQuickSearchKeyword(btn.dataset.kw || '');
+    });
+  }
+}
+
+window.applyQuickSearchKeyword = function (kw) {
+  if (!elements.searchInput) return;
+  const nextVal = elements.searchInput.value.trim() === kw ? '' : kw;
+  elements.searchInput.value = nextVal;
+  state.searchQuery = nextVal;
+  updateLedgerFilterActiveDot();
+  renderQuickSearchChips();
+  renderTable();
+};
+
+function updateExpenseMomBadge() {
+  const badge = document.getElementById('expenseMomBadge');
+  if (!badge) return;
+  if (typeof window.LedgerDomain?.computeMonthOverMonthDelta !== 'function') {
+    badge.classList.add('hidden');
+    return;
+  }
+  const monthKey =
+    state.currentMonth === 'all' ? 'all' : state.currentMonth || getCurrentMonthKey();
+  const res = window.LedgerDomain.computeMonthOverMonthDelta(
+    state.records || [],
+    monthKey,
+  );
+  if (!res) {
+    badge.classList.add('hidden');
+    return;
+  }
+  const sign = res.deltaPercent > 0 ? '+' : '';
+  const prefix = state.lang === 'zh' ? '较上月 ' : 'MoM ';
+  badge.textContent = `${prefix}${sign}${res.deltaPercent}%`;
+  badge.className = `kpi-mom-badge ${
+    res.direction === 'up'
+      ? 'is-up'
+      : res.direction === 'down'
+        ? 'is-down'
+        : 'is-flat'
+  }`;
+}
+window.updateExpenseMomBadge = updateExpenseMomBadge;
+
 function toggleLedgerFilterBar(forceOpen = null) {
   const bar = document.getElementById('ledgerSearchBar');
   const btn = document.getElementById('toggleLedgerFilterBtn');
@@ -1782,6 +1899,7 @@ function toggleLedgerFilterBar(forceOpen = null) {
     btn.setAttribute('aria-expanded', String(shouldOpen));
   }
   if (shouldOpen) {
+    renderQuickSearchChips();
     setTimeout(() => elements.searchInput?.focus(), 60);
   }
 }

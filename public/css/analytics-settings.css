@@ -1023,12 +1023,50 @@
 
 .update-notes-body {
   font-size: 0.8rem;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--text-secondary);
   background: var(--bg-input);
   border: 1px solid var(--border-card);
   border-radius: var(--radius-sm);
   padding: 10px 12px;
+  max-height: 220px;
+  overflow-y: auto;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.update-notes-heading {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 2px;
+}
+
+.update-notes-p {
+  margin: 0;
+}
+
+.update-notes-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.update-notes-list li {
+  line-height: 1.45;
+}
+
+.update-notes-code {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
 }
 
 .update-progress-area {
