@@ -7,6 +7,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
@@ -150,7 +152,7 @@ public class MainActivity extends BridgeActivity {
                         conn.setConnectTimeout(15000);
                         conn.setReadTimeout(30000);
                         conn.setInstanceFollowRedirects(false);
-                        conn.setRequestProperty("User-Agent", "MonetaX-Android-Client/1.7.4");
+                        conn.setRequestProperty("User-Agent", "MonetaX-Android-Client/1.7.5");
 
                         int responseCode = conn.getResponseCode();
                         if (responseCode == HttpURLConnection.HTTP_MOVED_PERM
@@ -252,6 +254,30 @@ public class MainActivity extends BridgeActivity {
             Intent chooser = Intent.createChooser(shareIntent, chooserTitle);
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(chooser);
+        }
+
+        @JavascriptInterface
+        public void performHaptic(String type) {
+            runOnUiThread(() -> {
+                View target = (getBridge() != null && getBridge().getWebView() != null)
+                    ? getBridge().getWebView()
+                    : getWindow().getDecorView();
+                if (target == null) return;
+                String kind = type != null ? type.toLowerCase() : "light";
+                int constant;
+                if ("error".equals(kind)) {
+                    constant = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                        ? HapticFeedbackConstants.REJECT
+                        : HapticFeedbackConstants.LONG_PRESS;
+                } else if ("success".equals(kind)) {
+                    constant = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                        ? HapticFeedbackConstants.CONFIRM
+                        : HapticFeedbackConstants.CONTEXT_CLICK;
+                } else {
+                    constant = HapticFeedbackConstants.KEYBOARD_TAP;
+                }
+                target.performHapticFeedback(constant, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            });
         }
 
         @JavascriptInterface

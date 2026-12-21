@@ -1125,19 +1125,76 @@
   width: 100%;
 }
 
-/* Tactile Active Tap Micro-Interactions */
-button:active:not(:disabled),
-.tab-btn:active,
-.segment-btn:active,
-.category-chip:active,
+/* Tiered Tactile Press Feedback (Spring primary, tinted icon/nav, subtle card) */
+.btn-submit,
+.btn-primary-capsule,
+.btn-claim-action,
+.bottom-nav-create-fab .fab-circle {
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+}
+
+.btn-submit:active:not(:disabled),
+.btn-submit.is-pressed:not(:disabled),
+.btn-primary-capsule:active:not(:disabled),
+.btn-primary-capsule.is-pressed:not(:disabled),
+.btn-claim-action:active:not(:disabled),
+.btn-claim-action.is-pressed:not(:disabled),
+.bottom-nav-create-fab:active .fab-circle,
+.bottom-nav-create-fab.is-pressed .fab-circle {
+  transform: scale(0.95);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+}
+
+.btn-icon-header,
+.bottom-nav-item,
+.tab-btn,
+.segment-btn,
+.category-chip,
+.account-selector-chip,
+.preset-pill,
+.btn-settings-outline {
+  transition:
+    transform 110ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.btn-icon-header:active:not(:disabled),
+.btn-icon-header.is-pressed:not(:disabled),
 .bottom-nav-item:active,
+.bottom-nav-item.is-pressed,
+.tab-btn:active,
+.tab-btn.is-pressed,
+.segment-btn:active,
+.segment-btn.is-pressed,
+.category-chip:active,
+.category-chip.is-pressed,
 .account-selector-chip:active,
+.account-selector-chip.is-pressed,
 .btn-modal-primary:active,
 .btn-modal-secondary:active,
 .btn-create-inline:active,
-.preset-pill:active {
+.preset-pill:active,
+.preset-pill.is-pressed,
+.btn-settings-outline:active,
+.btn-settings-outline.is-pressed {
   transform: scale(0.96);
-  transition: transform 60ms cubic-bezier(0.2, 0, 0, 1);
+  background-color: var(--bg-hover);
+}
+
+.record-row.is-pressed,
+.project-card.is-clickable.is-pressed,
+.claim-card.is-clickable.is-pressed,
+.recurring-card.is-pressed,
+.budget-fund-row.is-pressed {
+  border-color: var(--brand-cyan);
+  background-color: var(--bg-hover);
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 
 /* ==========================================================================

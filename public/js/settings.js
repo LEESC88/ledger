@@ -185,6 +185,10 @@ function setAppTheme(themeVal) {
     meta.content = mode === 'system' ? 'light dark' : resolved;
   }
 
+  if (typeof applyAppearanceConfig === 'function') {
+    applyAppearanceConfig(getSavedAppearanceConfig(), { syncCloud: false });
+  }
+
   if (categoryChartInstance && state.summary?.categoryBreakdown) {
     renderCategoryChart(state.summary.categoryBreakdown);
   }
@@ -958,4 +962,228 @@ function resetToGoogleAvatar() {
       : 'Reset to Google profile photo',
   );
 }
+
+// ============================================================================
+// Phase 2 & 3: Haptic Feedback Toggle & Custom Appearance Palette
+// ============================================================================
+const APPEARANCE_CONFIG_KEY = 'ledger_appearance_config';
+const APPEARANCE_TOKENS_KEY = 'ledger_appearance_tokens';
+const APPEARANCE_CSS_KEYS = [
+  '--brand-cyan',
+  '--brand-cyan-hover',
+  '--brand-cyan-subtle',
+  '--brand-cyan-glow',
+  '--border-focus',
+  '--on-accent',
+  '--bg-canvas',
+  '--bg-surface',
+  '--bg-input',
+  '--bg-subtle',
+  '--bg-hover',
+  '--border-card',
+  '--border-input',
+  '--text-primary',
+  '--text-secondary',
+  '--text-muted',
+];
+
+function getResolvedThemeMode() {
+  const attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'light' || attr === 'dark') return attr;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
+}
+
+function getSavedAppearanceConfig() {
+  try {
+    const raw = localStorage.getItem(APPEARANCE_CONFIG_KEY);
+    if (!raw) return { preset: 'default', accent: '', canvas: '', surface: '' };
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      return {
+        preset: parsed.preset || 'default',
+        accent: parsed.accent || '',
+        canvas: parsed.canvas || '',
+        surface: parsed.surface || '',
+      };
+    }
+  } catch (e) {}
+  return { preset: 'default', accent: '', canvas: '', surface: '' };
+}
+
+function applyAppearanceConfig(config, { syncCloud = false } = {}) {
+  const next = {
+    preset: config?.preset || 'default',
+    accent: config?.accent || '',
+    canvas: config?.canvas || '',
+    surface: config?.surface || '',
+  };
+  const resolved = getResolvedThemeMode();
+  const derived =
+    typeof window.LedgerDomain?.deriveAppearanceTokens === 'function'
+      ? window.LedgerDomain.deriveAppearanceTokens(next, resolved)
+      : { preset: 'default', tokens: {} };
+
+  const rootStyle = document.documentElement.style;
+  APPEARANCE_CSS_KEYS.forEach((k) => rootStyle.removeProperty(k));
+  const tokens = derived.tokens || {};
+  Object.keys(tokens).forEach((k) => {
+    rootStyle.setProperty(k, tokens[k]);
+  });
+
+  try {
+    localStorage.setItem(APPEARANCE_CONFIG_KEY, JSON.stringify(next));
+    if (Object.keys(tokens).length > 0) {
+      localStorage.setItem(APPEARANCE_TOKENS_KEY, JSON.stringify(tokens));
+    } else {
+      localStorage.removeItem(APPEARANCE_TOKENS_KEY);
+    }
+  } catch (e) {}
+
+  syncAppearanceSettingsUI(next, resolved);
+
+  if (syncCloud && state.user && typeof syncUserProfileToCloud === 'function') {
+    syncUserProfileToCloud({ ledger_appearance_config: next });
+  }
+}
+
+function syncAppearanceSettingsUI(config = getSavedAppearanceConfig(), resolved = getResolvedThemeMode()) {
+  const grid = document.getElementById('appearancePresetGrid');
+  const presets = window.LedgerDomain?.APPEARANCE_PRESETS || {};
+  if (grid && Object.keys(presets).length > 0) {
+    const isZh = state.lang === 'zh';
+    grid.innerHTML = Object.values(presets)
+      .map((p) => {
+        const swatch = p[resolved]?.accent || p.dark.accent;
+        const bgSwatch = p[resolved]?.canvas || p.dark.canvas;
+        const isActive =
+          (config.preset || 'default') === p.id &&
+          !config.accent &&
+          !config.canvas &&
+          !config.surface;
+        return `<button type="button" class="appearance-preset-pill ${isActive ? 'active' : ''}" data-preset-id="${p.id}">
+          <span class="appearance-preset-dot" style="background: ${swatch}; box-shadow: 0 0 0 2px ${bgSwatch};"></span>
+          <span>${isZh ? p.labelZh : p.labelEn}</span>
+        </button>`;
+      })
+      .join('');
+    grid.querySelectorAll('.appearance-preset-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        triggerHaptic('light');
+        const id = btn.getAttribute('data-preset-id') || 'default';
+        applyAppearanceConfig(
+          { preset: id, accent: '', canvas: '', surface: '' },
+          { syncCloud: true },
+        );
+      });
+    });
+  }
+
+  const presetDefaults =
+    presets[config.preset]?.[resolved] ||
+    presets.default?.[resolved] || {
+      accent: '#2dd4bf',
+      canvas: '#0b1120',
+      surface: '#151f32',
+    };
+  const pairs = [
+    ['appearanceAccentColor', 'appearanceAccentHex', config.accent || presetDefaults.accent],
+    ['appearanceCanvasColor', 'appearanceCanvasHex', config.canvas || presetDefaults.canvas],
+    ['appearanceSurfaceColor', 'appearanceSurfaceHex', config.surface || presetDefaults.surface],
+  ];
+  pairs.forEach(([colorId, hexId, val]) => {
+    const cEl = document.getElementById(colorId);
+    const hEl = document.getElementById(hexId);
+    if (cEl && /^#[0-9a-fA-F]{6}$/.test(val)) cEl.value = val;
+    if (hEl && document.activeElement !== hEl) hEl.value = val;
+  });
+}
+
+function initAppearanceAndHapticsControls() {
+  // Haptics toggle
+  const hapticsCheck = document.getElementById('hapticsToggleCheck');
+  if (hapticsCheck) {
+    hapticsCheck.checked =
+      localStorage.getItem('ledger_haptics_enabled') !== 'false';
+    hapticsCheck.addEventListener('change', () => {
+      localStorage.setItem(
+        'ledger_haptics_enabled',
+        String(hapticsCheck.checked),
+      );
+      if (hapticsCheck.checked) triggerHaptic('success');
+    });
+  }
+
+  // Initial appearance render & bind 3 color slots
+  syncAppearanceSettingsUI();
+  const bindSlot = (colorId, hexId, field) => {
+    const cEl = document.getElementById(colorId);
+    const hEl = document.getElementById(hexId);
+    const updateVal = (raw) => {
+      const norm = window.LedgerDomain?.normalizeHexColor?.(raw);
+      if (!norm) return;
+      const cur = getSavedAppearanceConfig();
+      cur[field] = norm;
+      applyAppearanceConfig(cur, { syncCloud: true });
+    };
+    cEl?.addEventListener('input', () => updateVal(cEl.value));
+    hEl?.addEventListener('input', () => {
+      if (/^#?[0-9a-fA-F]{6}$/.test(hEl.value.trim())) {
+        updateVal(hEl.value.trim());
+      }
+    });
+  };
+  bindSlot('appearanceAccentColor', 'appearanceAccentHex', 'accent');
+  bindSlot('appearanceCanvasColor', 'appearanceCanvasHex', 'canvas');
+  bindSlot('appearanceSurfaceColor', 'appearanceSurfaceHex', 'surface');
+
+  const resetBtn = document.getElementById('resetAppearanceBtn');
+  resetBtn?.addEventListener('click', () => {
+    triggerHaptic('light');
+    applyAppearanceConfig(
+      { preset: 'default', accent: '', canvas: '', surface: '' },
+      { syncCloud: true },
+    );
+    showToast(
+      state.lang === 'zh' ? '已恢复默认外观配色' : 'Appearance reset to default',
+    );
+  });
+
+  // Local HD receipt vault stats & clear action (Phase 4)
+  refreshHdVaultStats();
+  const clearHdBtn = document.getElementById('clearHdVaultBtn');
+  clearHdBtn?.addEventListener('click', () => {
+    if (typeof showConfirmModal !== 'function') return;
+    const isZh = state.lang === 'zh';
+    showConfirmModal({
+      title: isZh ? '清空本地高清图缓存？' : 'Clear Local HD Cache?',
+      desc: isZh
+        ? '仅清除本机高清副本以释放存储空间，云端压缩图 100% 保留不受影响。'
+        : 'Only removes local HD copies to free storage. Cloud compressed receipts remain safe.',
+      confirmText: isZh ? '确认清空' : 'Clear',
+      danger: true,
+      onConfirm: async () => {
+        await window.LocalHdPhotoVault?.clear?.();
+        await refreshHdVaultStats();
+        triggerHaptic('success');
+        showToast(isZh ? '已清空本地高清缓存' : 'Local HD cache cleared');
+      },
+    });
+  });
+}
+
+async function refreshHdVaultStats() {
+  const el = document.getElementById('hdVaultStatsText');
+  if (!el || !window.LocalHdPhotoVault?.getStats) return;
+  try {
+    const { count, totalBytes } = await window.LocalHdPhotoVault.getStats();
+    const mb = (totalBytes / (1024 * 1024)).toFixed(2);
+    el.textContent =
+      state.lang === 'zh'
+        ? `${mb} MB（${count} 张）`
+        : `${mb} MB (${count} photos)`;
+  } catch (e) {}
+}
+window.refreshHdVaultStats = refreshHdVaultStats;
 

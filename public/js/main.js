@@ -402,9 +402,28 @@ async function init() {
 
   // 12. Profile Dropdown & Inline Settings Profile Event Listeners
   setupProjectsModuleEventListeners();
-  loadProjects();
-  loadClaims();
-  loadBudgetTopUps();
+  const hasHydratedUserKey = Boolean(
+    state.user?.id || localStorage.getItem('ledger_last_active_user_id'),
+  );
+  if (hasHydratedUserKey) {
+    if (!Array.isArray(state.projects) || state.projects.length === 0) {
+      loadProjects();
+    } else {
+      renderSinkingFunds();
+    }
+    if (!Array.isArray(state.claims) || state.claims.length === 0) {
+      loadClaims();
+    } else {
+      renderClaims();
+    }
+    if (!state.budgetTopUps || Object.keys(state.budgetTopUps).length === 0) {
+      loadBudgetTopUps();
+    }
+  } else {
+    loadProjects();
+    loadClaims();
+    loadBudgetTopUps();
+  }
   elements.landingGoogleLoginBtn?.addEventListener('click', signInWithGoogle);
   elements.userProfilePill?.addEventListener('click', toggleProfileDropdown);
   document.addEventListener('click', (e) => {
@@ -525,6 +544,9 @@ async function init() {
   const savedTheme = localStorage.getItem('ledger_theme') || 'system';
   setAppTheme(savedTheme);
   setAppLanguage(state.lang);
+  if (typeof initAppearanceAndHapticsControls === 'function') {
+    initAppearanceAndHapticsControls();
+  }
   togglePrivacyMode(state.isPrivacyMode);
   initReceiptLightboxZoomGestures();
 

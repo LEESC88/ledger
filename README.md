@@ -34,12 +34,13 @@ Install and run **MonetaX** directly on your Android phone without needing to ho
 
 ---
 
-## What's New in v1.7.4 (4-Layer Android Back Stack, Inline Card History, Repeat-Today & Markdown Release Notes)
+## What's New in v1.7.5 (0ms Cold-Start Hydration, Native Haptics, Custom Appearance & Hybrid Local HD Photo Vault)
 
-* **4-Layer Android Hardware & Gesture Back Navigation ([MainActivity.java](android/app/src/main/java/com/leesc88/ledger/MainActivity.java), [public/js/core.js](public/js/core.js))**: Registered AndroidX `OnBackPressedDispatcher` routed through `window.__handleHardwareBackPress()`—step-by-step closing topmost modals (covering all 16 modals + dropdowns), collapsing active inline card panels or search bars, returning from sub-pages to Ledger home, and requiring a 2-second double-back confirmation before exiting.
-* **Inline Month/History Accordion on Recurring & Sinking Fund Cards ([public/js/recurring.js](public/js/recurring.js), [public/js/projects.js](public/js/projects.js), [public/css/projects-claims.css](public/css/projects-claims.css))**: Tap the summary bar on any Recurring or Sinking Fund card to expand all entries for the current month (automatically falling back to full historical entries when the active month has 0 items) with direct receipt Lightbox preview and privacy-mode blur—no need to open the edit modal just to check dates.
-* **Daily Speed Boosters & Safe Markdown Update Notes ([public/js/domain.mjs](public/js/domain.mjs), [public/js/records.js](public/js/records.js), [public/js/updater.js](public/js/updater.js))**: Added one-tap **Repeat Today** inside the Edit modal, **MoM Expense Delta** badge (`computeMonthOverMonthDelta`), **Top-4 Quick Search Keyword Chips** (`extractTopSearchKeywords`) with safe event delegation, and XSS-safe structured Markdown rendering in the In-App Update modal (33/33 Vitest passing).
-* **v1.7.3 & Earlier Foundation**: Dual-mode Sinking Funds (Monthly Add-on vs Independent Reserve), universal custom sub-categories, top inline `?` help banners, cascading fund cleanup, WCAG AA readability polish, 5-second pauseable Undo bar, multi-image receipts, and JSON backup/restore.
+* **0ms Cold-Start Hydration Fix ([public/js/projects.js](public/js/projects.js), [public/js/main.js](public/js/main.js))**: Added unified `getActiveStorageUserKey()` falling back to `ledger_last_active_user_id` before auth resolves, eliminating the 2–4 second blank wait for Sinking Funds and Split Claims on launch.
+* **Native Linear Motor Haptics & Tiered Press Feedback ([MainActivity.java](android/app/src/main/java/com/leesc88/ledger/MainActivity.java), [public/js/core.js](public/js/core.js), [public/css/ledger.css](public/css/ledger.css), [public/js/settings.js](public/js/settings.js))**: Added permission-free Android `performHaptic` bridge (`light` / `success` / `error`), upgraded `triggerHaptic()` with Web fallback and a Settings toggle, and added 120ms `.is-pressed` mobile visual feedback with spring-bounce primary buttons and soft hover/border highlights respecting `prefers-reduced-motion`.
+* **Custom Appearance Presets & 3-Color Derivation ([public/js/domain.mjs](public/js/domain.mjs), [public/js/settings.js](public/js/settings.js), [public/js/sync.js](public/js/sync.js), [public/index.html](public/index.html))**: Added 6 curated palettes (`Teal`, `Indigo`, `Amber`, `Forest`, `Rose`, `OLED`) plus 3 custom color slots (`Accent`, `Background`, `Card`) powered by pure `deriveAppearanceTokens()` with automatic WCAG `--on-accent` contrast calculation, zero-flash `<head>` token restoration, and `user_metadata` cloud sync.
+* **Hybrid Local HD Receipt Photo Vault ([public/js/store.js](public/js/store.js), [public/js/records.js](public/js/records.js), [public/js/settings.js](public/js/settings.js))**: Added `IndexedDB`-backed `LocalHdPhotoVault` (`monetax_hd_vault`) storing `2400px/0.92` HD receipt copies locally while cloud stays lightweight (`1080px/0.78`). Lightbox shows an **`HD`** badge and exports HD originals when cached locally, gracefully falling back to cloud compressed images otherwise; Settings includes cache size/count display and one-tap clearing.
+* **v1.7.4 & Earlier Foundation**: 4-layer Android hardware back stack, inline month/history accordion on cards, Repeat-Today, MoM expense delta, Top-4 search chips, XSS-safe Markdown release notes, dual-mode Sinking Funds, custom sub-categories, and JSON backup/restore (34/34 Vitest passing).
 
 ---
 
@@ -80,7 +81,7 @@ MonetaX follows a clean **Three-Tier Local-First + Dual-Track Persistence** arch
    * **Dual-Source OTA Engine (`public/js/updater.js`)**: Parallel polling against GitHub Releases API and `version.json` with unified `forceUpdate` / `minSupportedVersion` policy evaluation, real-time download progress bridge, and package installer invocation.
    * **Modular Responsive SPA (`4 CSS + 13 Vanilla ES2022 JS/MJS`)**: Zero-virtual-DOM modular architecture (`LedgerDomain` ESM, `LedgerStore` Ports & Adapters, standalone `recurring.js` & `backup.js`), 360° Anti-Peeking privacy mode, Chart.js 4 visual analytics, unified 5-sheet Excel (`.xlsx`) & CSV report exporter, and bilingual i18n (`zh-CN`, `en`).
    * **Local-First Sync Coordinator (`public/js/sync.js`)**: Instant optimistic CRUD with unified offline draft, `metaQueue` auto-replay, pending photo retry queue, and dirty-flag sync for Records, Projects, Recurring Items, Split Claims, and offline `data:image/` receipts.
-   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.7.4`) and resilient local vault with offline replay queues.
+   * **PWA Service Worker & LocalStorage Vault**: Network-first asset delivery (`public/sw.js`, cache `v1.7.5`) and resilient local vault with offline replay queues.
 
 2. **Server Gateway & Cloud Sync Control Layer (服务网关与云同步控制层)**
    * **Release Manifest & Signing**: `version.json` endpoint coupled with CI `[FORCE]` / `[MIN:...]` policy tags and production V1/V2 keystore signatures.
@@ -206,11 +207,12 @@ cd android
 
 ## 🇨🇳 中文文档 (Chinese Documentation)
 
-### v1.7.4 最新版本亮点
-* **Android 原生返回键 4 层逐级回退 (`MainActivity.java` + `core.js`)**：注册 AndroidX `OnBackPressedDispatcher` 对接 `window.__handleHardwareBackPress()`，手机侧滑/物理返回按 **关闭顶层弹窗（覆盖全部 16 个弹窗）→ 收起卡片展开列表/搜索栏 → 子页面退回明细首页 → 首页 2 秒再按一次退出** 逐级回退，彻底解决误退出问题。
-* **周期 & 专款卡片原地展开当月/历史完整记录 (`recurring.js` + `projects.js`)**：点击卡片上的最近/当月摘要行即可原地展开当月全部明细（当月为 0 笔时自动回退展示全部历史记录），支持直接点开票据大图与防窥模糊，无需进入编辑弹窗翻查日期。
-* **高频效率增强与更新日志 Markdown 排版 (`domain.mjs` + `records.js` + `updater.js`)**：编辑弹窗新增一键「再记一笔（复用为今日）」；首页支出卡片新增 **MoM 环比微标签**；展开搜索栏自动提供近 60 天 **Top 4 高频备注快捷词条**；应用内更新弹窗支持防 XSS 的结构化 Markdown 排版（Vitest 33/33 通过）。
-* **v1.7.3 及前期基石**：双模式专款、全站自定义子分类、顶部内联说明条、专款级联删除、WCAG AA 可读性优化、5 秒可暂停撤销条、多图票据与全量 JSON 备份恢复。
+### v1.7.5 最新版本亮点
+* **专款 / 分账 0ms 冷启动秒开修复 (`projects.js` + `main.js`)**：新增 `getActiveStorageUserKey()` 优先回退 `ledger_last_active_user_id`，避免鉴权完成前误读 `guest` 缓存清空已水合状态，进入 App 即刻展示全部专款与分账卡片。
+* **原生线性马达触感与分级按压反馈 (`MainActivity.java` + `core.js` + `ledger.css` + `settings.js`)**：在 Android Bridge 新增免 `VIBRATE` 权限的 `performHaptic`（`light` / `success` / `error`），配合 120ms `.is-pressed` 视觉反馈、主按钮弹簧回弹与设置页「触感震动反馈」开关。
+* **设置页 Appearance 自定义外观配色 (`domain.mjs` + `settings.js` + `sync.js` + `index.html`)**：内置 6 套精选预设（青绿 / 靛蓝 / 琥珀 / 苔绿 / 玫瑰 / 纯黑 OLED）与 3 个核心色槽（强调色 / 背景色 / 卡片色），纯函数自动推导可读文字对比度（`--on-accent`），支持 `<head>` 0 闪烁首绘恢复与云端跨设备同步。
+* **Hybrid 本地高清 + 云端压缩票据库 (`store.js` + `records.js` + `settings.js`)**：基于原生 `IndexedDB`（`monetax_hd_vault`）本地保存 `2400px/0.92` 高清二进制票据，云端继续轻量压缩；Lightbox 命中本地高清时显示 **`HD`** 徽章并支持下载高清图，换机或清缓存自动无缝降级云端压缩图，设置页支持查看占用并一键清空本地高清副本。
+* **v1.7.4 及前期基石**：Android 返回键 4 层回退、周期/专款卡片原地展开当月/历史明细、再记一笔、MoM 环比微标签、高频搜索词条、Markdown 更新日志排版、双模式专款与自定义子分类（Vitest 34/34 通过）。
 
 ### 📖 目录
 1. [项目愿景与设计哲学](#-1-项目愿景与设计哲学)
@@ -262,7 +264,7 @@ MonetaX 整体遵循 **“三层拓扑 · 本地优先 · 存储双轨 · 零延
    * **Android 原生容器 (`Capacitor 6`)**：托管原生 WebView，封装 `com.leesc88.ledger://oauth` 深度链接唤醒、原生 `FileProvider` 分享 Intent（支持 XLSX / CSV / ZIP / 收据原图）及 `NativeUpdater` 原生安装器桥接（仅允许 HTTPS 与受信任白名单域名）。
    * **模块化响应式 SPA (`4 CSS + 13 Vanilla ES2022 JS/MJS`)**：零虚拟 DOM 轻量架构，拆分为账单、专款、周期固定 (`recurring.js`)、JSON 备份还原 (`backup.js`)、代垫、分析与设置等模块；支持 360° 防窥私密模式、Chart.js 4 图表、统一 5 工作表 Excel (`.xlsx`) & CSV 导出与中英双语字典。
    * **纯金融计算域 (`LedgerDomain · public/js/domain.mjs`)**：零 DOM 原生 ES Module，集中承载双段月度预算池、月度汇总、连续打卡、AA 分账、专款进度、分期计算、安全算式解析、多图协议与备份校验，配套 Vitest 单元测试。
-   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.7.4`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.7.3`）、`localStorage` 首帧秒开、离线重放队列、弱网照片补传队列与脏标记回推，弱网断网不丢改。
+   * **持久化门面与离线缓存 (`LedgerStore` + `SW v1.7.5`)**：Ports & Adapters 统一收口 `records / projects / claims / budgets / recurring`，配合 `public/sw.js`（缓存 `v1.7.5`）、`localStorage` 首帧秒开、离线重放队列、弱网照片补传队列与脏标记回推，弱网断网不丢改。
 
 2. **Supabase 云端主通道 (`Supabase Cloud Primary Tier`)**：
    * **身份与元数据 (`Google OAuth PKCE + user_metadata`)**：会话自动恢复，云端同步周期项目、代垫期限、预算追加与个人偏好设置。

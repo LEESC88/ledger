@@ -1,8 +1,8 @@
 {
-  "version": "1.7.4",
+  "version": "1.7.5",
   "minSupportedVersion": "1.5.8",
   "forceUpdate": false,
-  "releaseDate": "2026-12-18",
+  "releaseDate": "2026-12-21",
   "apkUrl": "https://github.com/LEESC88/ledger/releases/latest/download/MonetaX.apk",
-  "notes": "### MonetaX v1.7.4\n- **4-Layer Android Back Navigation**: Hardware/gesture back now closes modals, collapses inline panels, returns to Ledger home, and requires double-back within 2s to exit.\n- **Inline Month History on Cards**: Tap the summary row on Recurring or Sinking Fund cards to expand all month (or historical) entries with direct receipt Lightbox viewing.\n- **Daily Speed Boosters**: Added Repeat Today button in Edit Modal, Expense MoM delta badge, and Top-4 quick search keyword chips.\n- **Structured Release Notes**: In-app update modal now safely renders Markdown headings, bullet lists, bold text, and inline code."
+  "notes": "### MonetaX v1.7.5\n- **0ms Cold-Start Hydration Fix**: Fixed Sinking Funds & Split Claims cold-start cache key lookup so cards appear instantaneously on launch with zero blank wait.\n- **Native Linear Motor Haptics & Press Feedback**: Added Android `performHaptic` bridge (permission-free) with light/success/error tiers, mobile `.is-pressed` visual feedback, and a Settings haptic toggle.\n- **Custom Appearance Themes**: Added 6 curated presets (Teal, Indigo, Amber, Forest, Rose, OLED) plus 3 custom color slots (Accent, Background, Card) with automatic WCAG contrast derivation, zero-flash `<head>` restore, and cloud sync.\n- **Hybrid Local HD Receipt Vault**: Stores 2400px/0.92 HD receipt copies locally in `IndexedDB` (`HD` badge & HD download) while cloud stays lightweight, with seamless fallback and Settings cache management."
 }

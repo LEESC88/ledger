@@ -2346,6 +2346,20 @@ function createReceiptStripController({
       for (const file of batch) {
         const { dataUrl, sizeKb } = await compressReceiptImage(file);
         existing.push({ url: dataUrl, sizeKb });
+        // Store HD copy (max 2400px, quality 0.92) locally in IndexedDB for sharp viewing/download
+        if (window.LocalHdPhotoVault?.put) {
+          compressReceiptImage(file, 2400, 0.92)
+            .then(({ dataUrl: hdDataUrl }) => {
+              const hdBlob =
+                typeof dataUrlToBlob === 'function'
+                  ? dataUrlToBlob(hdDataUrl)
+                  : null;
+              if (hdBlob) {
+                window.LocalHdPhotoVault.put(dataUrl, hdBlob).catch(() => {});
+              }
+            })
+            .catch(() => {});
+        }
       }
       state[itemsKey] = existing;
       syncFromItems();
@@ -2649,6 +2663,17 @@ function initReceiptLightboxZoomGestures() {
 
 let lightboxGalleryUrls = [];
 let lightboxGalleryIndex = 0;
+let activeLightboxObjectUrl = null;
+let lightboxLoadSeq = 0;
+
+function revokeActiveLightboxObjectUrl() {
+  if (activeLightboxObjectUrl) {
+    try {
+      URL.revokeObjectURL(activeLightboxObjectUrl);
+    } catch (e) {}
+    activeLightboxObjectUrl = null;
+  }
+}
 
 function renderLightboxGalleryFrame() {
   const total = lightboxGalleryUrls.length;
@@ -2656,9 +2681,31 @@ function renderLightboxGalleryFrame() {
   const idx = ((lightboxGalleryIndex % total) + total) % total;
   lightboxGalleryIndex = idx;
   setReceiptLightboxZoom(1, 0, 0);
+  revokeActiveLightboxObjectUrl();
+
+  const currentUrl = lightboxGalleryUrls[idx];
+  const hdBadge = document.getElementById('receiptLightboxHdBadge');
+  hdBadge?.classList.add('hidden');
   if (elements.receiptLightboxImg) {
-    elements.receiptLightboxImg.src = lightboxGalleryUrls[idx];
+    elements.receiptLightboxImg.src = currentUrl;
   }
+
+  // Upgrade seamlessly to local HD Blob copy if present in IndexedDB
+  const mySeq = ++lightboxLoadSeq;
+  if (currentUrl && window.LocalHdPhotoVault?.get) {
+    window.LocalHdPhotoVault.get(currentUrl)
+      .then((entry) => {
+        if (mySeq !== lightboxLoadSeq) return;
+        if (entry?.blob && elements.receiptLightboxImg) {
+          const objUrl = URL.createObjectURL(entry.blob);
+          activeLightboxObjectUrl = objUrl;
+          elements.receiptLightboxImg.src = objUrl;
+          hdBadge?.classList.remove('hidden');
+        }
+      })
+      .catch(() => {});
+  }
+
   const prevBtn = document.getElementById('prevReceiptLightboxBtn');
   const nextBtn = document.getElementById('nextReceiptLightboxBtn');
   const counterEl = document.getElementById('receiptLightboxCounter');
@@ -2711,6 +2758,9 @@ function openReceiptLightbox(
  */
 function closeReceiptLightbox(fromPopState = false) {
   triggerHaptic(10);
+  lightboxLoadSeq++;
+  revokeActiveLightboxObjectUrl();
+  document.getElementById('receiptLightboxHdBadge')?.classList.add('hidden');
   setReceiptLightboxZoom(1, 0, 0);
   lightboxGalleryUrls = [];
   lightboxGalleryIndex = 0;
@@ -2798,7 +2848,15 @@ async function uploadSingleReceiptDataUrl(dataUrl) {
         const { data } = supabaseClient.storage
           .from('receipt-images')
           .getPublicUrl(filePath);
-        return data?.publicUrl || dataUrl;
+        const publicUrl = data?.publicUrl || dataUrl;
+        if (
+          publicUrl !== dataUrl &&
+          typeof window !== 'undefined' &&
+          window.LocalHdPhotoVault?.rebind
+        ) {
+          window.LocalHdPhotoVault.rebind(dataUrl, publicUrl).catch(() => {});
+        }
+        return publicUrl;
       }
       console.warn(`[ReceiptUpload] attempt ${attempt} failed:`, uploadError);
       if (attempt < maxAttempts) {
@@ -2841,8 +2899,14 @@ async function uploadReceiptToCloud(rawUrlOrJson) {
  * Remove one or more receipt image files from Supabase Storage bucket `receipt-images`.
  */
 async function deleteReceiptFromCloud(rawUrlOrJson) {
-  if (!rawUrlOrJson || !supabaseClient || !state.user?.id) return;
+  if (!rawUrlOrJson) return;
   const urls = parseReceiptImageUrls(rawUrlOrJson);
+  if (typeof window !== 'undefined' && window.LocalHdPhotoVault?.remove) {
+    urls.forEach((u) => {
+      window.LocalHdPhotoVault.remove(u).catch(() => {});
+    });
+  }
+  if (!supabaseClient || !state.user?.id) return;
   const marker = '/receipt-images/';
   const paths = [];
   for (const imageUrl of urls) {

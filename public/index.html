@@ -62,6 +62,16 @@
           if (hasSession) {
             document.documentElement.classList.add('has-auth-session');
           }
+          // Zero-flash custom appearance token restoration
+          var rawAppTokens = localStorage.getItem('ledger_appearance_tokens');
+          if (rawAppTokens) {
+            var parsedTokens = JSON.parse(rawAppTokens);
+            if (parsedTokens && typeof parsedTokens === 'object') {
+              Object.keys(parsedTokens).forEach(function (k) {
+                document.documentElement.style.setProperty(k, parsedTokens[k]);
+              });
+            }
+          }
         } catch (e) {}
       })();
     </script>
@@ -1534,6 +1544,71 @@
                   <option value="£">£ (GBP)</option>
                 </select>
               </div>
+
+              <!-- Haptic Feedback Toggle (Phase 2) -->
+              <div class="settings-row-item">
+                <div class="settings-row-label">
+                  <span class="row-title" data-i18n="haptics_label"
+                    >Haptic Feedback</span
+                  >
+                  <span class="row-sub" data-i18n="haptics_desc"
+                    >Native tactile vibration on taps &amp; actions</span
+                  >
+                </div>
+                <input
+                  type="checkbox"
+                  id="hapticsToggleCheck"
+                  class="project-toggle-checkbox"
+                  checked
+                  aria-label="Haptic Feedback"
+                />
+              </div>
+
+              <!-- Custom Appearance Presets & 3-Color Picker (Phase 3) -->
+              <div class="settings-appearance-block">
+                <div class="settings-appearance-header">
+                  <div class="settings-row-label">
+                    <span class="row-title" data-i18n="appearance_custom_label"
+                      >Color Theme &amp; Custom Palette</span
+                    >
+                    <span class="row-sub" data-i18n="appearance_custom_desc"
+                      >Pick a preset or fine-tune 3 core colors</span
+                    >
+                  </div>
+                  <button
+                    type="button"
+                    id="resetAppearanceBtn"
+                    class="btn-settings-outline btn-appearance-reset"
+                    data-i18n="appearance_reset_btn"
+                  >
+                    Reset
+                  </button>
+                </div>
+                <div id="appearancePresetGrid" class="appearance-preset-grid"></div>
+                <div class="appearance-color-slots">
+                  <label class="appearance-color-slot">
+                    <span data-i18n="appearance_slot_accent">Accent</span>
+                    <div class="appearance-slot-input-wrap">
+                      <input type="color" id="appearanceAccentColor" value="#2dd4bf" />
+                      <input type="text" id="appearanceAccentHex" maxlength="7" value="#2dd4bf" aria-label="Accent hex color" />
+                    </div>
+                  </label>
+                  <label class="appearance-color-slot">
+                    <span data-i18n="appearance_slot_canvas">Background</span>
+                    <div class="appearance-slot-input-wrap">
+                      <input type="color" id="appearanceCanvasColor" value="#0b1120" />
+                      <input type="text" id="appearanceCanvasHex" maxlength="7" value="#0b1120" aria-label="Background hex color" />
+                    </div>
+                  </label>
+                  <label class="appearance-color-slot">
+                    <span data-i18n="appearance_slot_surface">Card</span>
+                    <div class="appearance-slot-input-wrap">
+                      <input type="color" id="appearanceSurfaceColor" value="#151f32" />
+                      <input type="text" id="appearanceSurfaceHex" maxlength="7" value="#151f32" aria-label="Card hex color" />
+                    </div>
+                  </label>
+                </div>
+              </div>
             </div>
 
             <!-- 3B. Data & Backup Card (Excel/CSV Export, Archive, Full JSON Backup) -->
@@ -1659,6 +1734,24 @@
                   />
                 </div>
               </div>
+
+              <!-- Local HD Receipt Cache Row (Phase 4) -->
+              <div class="settings-row-item">
+                <div class="settings-row-label">
+                  <span class="row-title" data-i18n="hd_vault_label"
+                    >Local HD Receipt Cache</span
+                  >
+                  <span id="hdVaultStatsText" class="row-sub">0 MB (0)</span>
+                </div>
+                <button
+                  type="button"
+                  id="clearHdVaultBtn"
+                  class="btn-settings-outline"
+                  data-i18n="hd_vault_clear_btn"
+                >
+                  Clear Cache
+                </button>
+              </div>
             </div>
 
             <!-- 3C. About & Account Card (App Version, Update & Sign Out) -->
@@ -1680,7 +1773,7 @@
                       >Application Version</span
                     >
                     <span id="appVersionBadge" class="version-badge"
-                      >v1.7.4</span
+                      >v1.7.5</span
                     >
                   </div>
                   <p
@@ -2424,7 +2517,7 @@
                   App Update Available
                 </h3>
                 <p class="modal-subtitle">
-                  <span id="inAppUpdateVersionBadge">v1.7.4</span>
+                  <span id="inAppUpdateVersionBadge">v1.7.5</span>
                 </p>
               </div>
             </div>
@@ -4239,6 +4332,11 @@
                   <line x1="8" y1="11" x2="14" y2="11"></line>
                 </svg>
               </button>
+              <span
+                id="receiptLightboxHdBadge"
+                class="lightbox-hd-badge hidden"
+                >HD</span
+              >
               <button
                 type="button"
                 id="downloadReceiptLightboxBtn"

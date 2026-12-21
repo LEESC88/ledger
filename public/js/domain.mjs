@@ -703,6 +703,172 @@ function extractTopSearchKeywords(
     .map(([kw]) => kw);
 }
 
+/**
+ * 23. Appearance preset palettes & pure CSS variable derivation (WCAG readable)
+ */
+const APPEARANCE_PRESETS = {
+  default: {
+    id: 'default',
+    labelEn: 'Teal',
+    labelZh: '青绿',
+    light: { accent: '#0f766e', canvas: '#f1f5f9', surface: '#ffffff' },
+    dark: { accent: '#2dd4bf', canvas: '#0b1120', surface: '#151f32' },
+  },
+  indigo: {
+    id: 'indigo',
+    labelEn: 'Indigo',
+    labelZh: '靛蓝',
+    light: { accent: '#4338ca', canvas: '#eef2ff', surface: '#ffffff' },
+    dark: { accent: '#818cf8', canvas: '#0c1024', surface: '#171d3a' },
+  },
+  amber: {
+    id: 'amber',
+    labelEn: 'Amber',
+    labelZh: '琥珀',
+    light: { accent: '#b45309', canvas: '#fffbeb', surface: '#ffffff' },
+    dark: { accent: '#fbbf24', canvas: '#14110b', surface: '#221c12' },
+  },
+  forest: {
+    id: 'forest',
+    labelEn: 'Forest',
+    labelZh: '苔绿',
+    light: { accent: '#15803d', canvas: '#f0fdf4', surface: '#ffffff' },
+    dark: { accent: '#4ade80', canvas: '#0a1610', surface: '#12241b' },
+  },
+  rose: {
+    id: 'rose',
+    labelEn: 'Rose',
+    labelZh: '玫瑰',
+    light: { accent: '#be123c', canvas: '#fff1f2', surface: '#ffffff' },
+    dark: { accent: '#fb7185', canvas: '#170d12', surface: '#26161e' },
+  },
+  oled: {
+    id: 'oled',
+    labelEn: 'OLED',
+    labelZh: '纯黑',
+    light: { accent: '#0f766e', canvas: '#f8fafc', surface: '#ffffff' },
+    dark: { accent: '#2dd4bf', canvas: '#000000', surface: '#0e1116' },
+  },
+};
+
+function normalizeHexColor(raw) {
+  const s = String(raw || '').trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(s)) {
+    return `#${s[0]}${s[0]}${s[1]}${s[1]}${s[2]}${s[2]}`.toLowerCase();
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(s)) {
+    return `#${s.toLowerCase()}`;
+  }
+  return null;
+}
+
+function hexToRgb(hex) {
+  const norm = normalizeHexColor(hex);
+  if (!norm) return { r: 15, g: 118, b: 110 };
+  return {
+    r: parseInt(norm.slice(1, 3), 16),
+    g: parseInt(norm.slice(3, 5), 16),
+    b: parseInt(norm.slice(5, 7), 16),
+  };
+}
+
+function mixHexColors(hexA, hexB, weightB = 0.2) {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  const w = Math.max(0, Math.min(1, Number(weightB) || 0));
+  const mix = (x, y) => Math.round(x * (1 - w) + y * w);
+  const toHex = (n) => n.toString(16).padStart(2, '0');
+  return `#${toHex(mix(a.r, b.r))}${toHex(mix(a.g, b.g))}${toHex(mix(a.b, b.b))}`;
+}
+
+function getRelativeLuminance(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  const chan = (v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b);
+}
+
+function deriveAppearanceTokens(config = {}, resolvedTheme = 'dark') {
+  const cfg = config && typeof config === 'object' ? config : {};
+  const presetId =
+    cfg.preset && APPEARANCE_PRESETS[cfg.preset] ? cfg.preset : 'default';
+  const mode = resolvedTheme === 'light' ? 'light' : 'dark';
+  const presetColors = APPEARANCE_PRESETS[presetId][mode];
+
+  const customAccent = normalizeHexColor(cfg.accent);
+  const customCanvas = normalizeHexColor(cfg.canvas);
+  const customSurface = normalizeHexColor(cfg.surface);
+
+  if (
+    presetId === 'default' &&
+    !customAccent &&
+    !customCanvas &&
+    !customSurface
+  ) {
+    return { preset: 'default', tokens: {}, isDarkSurface: mode === 'dark' };
+  }
+
+  const accent = customAccent || presetColors.accent;
+  const canvas = customCanvas || presetColors.canvas;
+  const isDarkCanvas = getRelativeLuminance(canvas) < 0.35;
+  const surface =
+    customSurface ||
+    (customCanvas
+      ? mixHexColors(canvas, '#ffffff', isDarkCanvas ? 0.07 : 0.88)
+      : presetColors.surface);
+  const isDarkSurface = getRelativeLuminance(surface) < 0.35;
+
+  const accentRgb = hexToRgb(accent);
+  const onAccent = getRelativeLuminance(accent) > 0.4 ? '#0f172a' : '#ffffff';
+  const accentHover = mixHexColors(
+    accent,
+    isDarkCanvas ? '#ffffff' : '#000000',
+    0.14,
+  );
+  const accentSubtle = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, ${isDarkSurface ? 0.16 : 0.12})`;
+  const accentGlow = `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, ${isDarkSurface ? 0.28 : 0.18})`;
+
+  const tokens = {
+    '--brand-cyan': accent,
+    '--brand-cyan-hover': accentHover,
+    '--brand-cyan-subtle': accentSubtle,
+    '--brand-cyan-glow': accentGlow,
+    '--border-focus': accent,
+    '--on-accent': onAccent,
+    '--bg-canvas': canvas,
+    '--bg-surface': surface,
+    '--bg-input': isDarkSurface
+      ? mixHexColors(canvas, '#000000', 0.15)
+      : mixHexColors(surface, '#f1f5f9', 0.6),
+    '--bg-subtle': isDarkSurface
+      ? mixHexColors(surface, '#ffffff', 0.08)
+      : mixHexColors(canvas, '#cbd5e1', 0.35),
+    '--bg-hover': isDarkSurface
+      ? mixHexColors(surface, '#ffffff', 0.11)
+      : mixHexColors(canvas, '#cbd5e1', 0.25),
+    '--border-card': isDarkSurface
+      ? mixHexColors(surface, '#ffffff', 0.14)
+      : mixHexColors(canvas, '#94a3b8', 0.35),
+    '--border-input': isDarkSurface
+      ? mixHexColors(surface, '#ffffff', 0.24)
+      : mixHexColors(canvas, '#64748b', 0.45),
+    '--text-primary': isDarkSurface ? '#f8fafc' : '#0f172a',
+    '--text-secondary': isDarkSurface ? '#e2e8f0' : '#1e293b',
+    '--text-muted': isDarkSurface ? '#cbd5e1' : '#475569',
+  };
+
+  return {
+    preset: presetId,
+    accent,
+    canvas,
+    surface,
+    tokens,
+    isDarkSurface,
+  };
+}
+
 const LedgerDomain = {
   roundCurrency,
   computeMonthlySummary,
@@ -728,6 +894,10 @@ const LedgerDomain = {
   getBaseCategory,
   computeMonthOverMonthDelta,
   extractTopSearchKeywords,
+  APPEARANCE_PRESETS,
+  normalizeHexColor,
+  getRelativeLuminance,
+  deriveAppearanceTokens,
 };
 
 export {
@@ -755,6 +925,10 @@ export {
   getBaseCategory,
   computeMonthOverMonthDelta,
   extractTopSearchKeywords,
+  APPEARANCE_PRESETS,
+  normalizeHexColor,
+  getRelativeLuminance,
+  deriveAppearanceTokens,
   LedgerDomain,
 };
 

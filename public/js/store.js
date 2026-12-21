@@ -769,4 +769,142 @@ const LedgerStore = {
   },
 };
 
+// ============================================================================
+// Hybrid Local HD Receipt Photo Vault (IndexedDB binary Blob storage)
+// Stores 2400px/0.92 HD receipt copies locally while cloud stays lightweight.
+// ============================================================================
+const LocalHdPhotoVault = (() => {
+  const DB_NAME = 'monetax_hd_vault';
+  const STORE_NAME = 'photos';
+  const DB_VERSION = 1;
+  let dbPromise = null;
+
+  function openDb() {
+    if (typeof indexedDB === 'undefined') {
+      return Promise.resolve(null);
+    }
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: 'key' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+    return dbPromise;
+  }
+
+  async function put(key, blob) {
+    if (!key || !blob) return false;
+    const db = await openDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put({
+          key: String(key),
+          blob,
+          sizeBytes: Number(blob.size || 0),
+          mimeType: blob.type || 'image/webp',
+          createdAt: Date.now(),
+        });
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) {
+        resolve(false);
+      }
+    });
+  }
+
+  async function get(key) {
+    if (!key) return null;
+    const db = await openDb();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(String(key));
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  }
+
+  async function remove(key) {
+    if (!key) return false;
+    const db = await openDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(String(key));
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) {
+        resolve(false);
+      }
+    });
+  }
+
+  async function rebind(oldKey, newKey) {
+    if (!oldKey || !newKey || String(oldKey) === String(newKey)) return false;
+    const existing = await get(oldKey);
+    if (!existing || !existing.blob) return false;
+    const ok = await put(newKey, existing.blob);
+    if (ok) await remove(oldKey);
+    return ok;
+  }
+
+  async function getStats() {
+    const db = await openDb();
+    if (!db) return { count: 0, totalBytes: 0 };
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => {
+          const rows = Array.isArray(req.result) ? req.result : [];
+          const totalBytes = rows.reduce(
+            (sum, r) => sum + Number(r?.sizeBytes || r?.blob?.size || 0),
+            0,
+          );
+          resolve({ count: rows.length, totalBytes });
+        };
+        req.onerror = () => resolve({ count: 0, totalBytes: 0 });
+      } catch (e) {
+        resolve({ count: 0, totalBytes: 0 });
+      }
+    });
+  }
+
+  async function clear() {
+    const db = await openDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch (e) {
+        resolve(false);
+      }
+    });
+  }
+
+  return { put, get, remove, rebind, getStats, clear };
+})();
+
+LedgerStore.hdVault = LocalHdPhotoVault;
+window.LocalHdPhotoVault = LocalHdPhotoVault;
 window.LedgerStore = LedgerStore;

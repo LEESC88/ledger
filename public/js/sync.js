@@ -954,6 +954,15 @@ function updateAuthUI(user) {
       setAppTheme(meta.theme);
     }
     if (
+      meta.ledger_appearance_config &&
+      typeof meta.ledger_appearance_config === 'object' &&
+      typeof applyAppearanceConfig === 'function'
+    ) {
+      applyAppearanceConfig(meta.ledger_appearance_config, {
+        syncCloud: false,
+      });
+    }
+    if (
       meta.ledger_budget_topups &&
       typeof meta.ledger_budget_topups === 'object'
     ) {

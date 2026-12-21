@@ -571,4 +571,25 @@ describe('LedgerDomain (Pure Financial Calculations)', () => {
       domain.extractTopSearchKeywords(records, 3, 60, '2026-12-18'),
     ).toEqual(['加油', 'Grab 咖啡', '机票']);
   });
+
+  it('derives accessible appearance tokens for presets and custom colors', () => {
+    const def = domain.deriveAppearanceTokens({ preset: 'default' }, 'dark');
+    expect(Object.keys(def.tokens)).toHaveLength(0);
+
+    const brightAccent = domain.deriveAppearanceTokens(
+      { preset: 'amber', accent: '#facc15', canvas: '#0f172a' },
+      'dark',
+    );
+    expect(brightAccent.tokens['--on-accent']).toBe('#0f172a');
+    expect(brightAccent.tokens['--text-primary']).toBe('#f8fafc');
+    expect(brightAccent.tokens['--bg-canvas']).toBe('#0f172a');
+
+    const lightCustom = domain.deriveAppearanceTokens(
+      { accent: '#1d4ed8', canvas: '#f8fafc', surface: '#ffffff' },
+      'light',
+    );
+    expect(lightCustom.tokens['--on-accent']).toBe('#ffffff');
+    expect(lightCustom.tokens['--text-primary']).toBe('#0f172a');
+    expect(lightCustom.tokens['--brand-cyan']).toBe('#1d4ed8');
+  });
 });

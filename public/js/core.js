@@ -7,7 +7,7 @@
  * ============================================================================
  */
 // Current Client Release Version
-const APP_VERSION = '1.7.4';
+const APP_VERSION = '1.7.5';
 
 // Default BaaS Cloud Configuration (Decoded from safe payload, overridable by window.__ENV__)
 const SUPABASE_DEFAULT_CONFIG = {
@@ -728,21 +728,74 @@ function t(key) {
 }
 
 /**
- * Native Haptic Feedback (Vibration API)
- * @param {number} [duration=10] Vibration duration in milliseconds
+ * Native Linear Motor Haptic Feedback (Capacitor Bridge -> Vibration API fallback)
+ * @param {'light'|'success'|'error'|number} [typeOrMs='light'] Feedback tier or legacy ms
  */
-function triggerHaptic(duration = 10) {
+function isHapticsEnabled() {
+  try {
+    return localStorage.getItem('ledger_haptics_enabled') !== 'false';
+  } catch (e) {
+    return true;
+  }
+}
+
+function triggerHaptic(typeOrMs = 'light') {
+  if (!isHapticsEnabled()) return;
+  let kind = 'light';
+  let ms = 10;
+  if (typeof typeOrMs === 'string') {
+    if (typeOrMs === 'success' || typeOrMs === 'error') {
+      kind = typeOrMs;
+      ms = typeOrMs === 'error' ? 28 : 16;
+    }
+  } else if (typeof typeOrMs === 'number') {
+    ms = typeOrMs;
+    if (typeOrMs >= 24) kind = 'error';
+    else if (typeOrMs >= 15) kind = 'success';
+  }
+
+  try {
+    if (
+      window.NativeUpdater &&
+      typeof window.NativeUpdater.performHaptic === 'function'
+    ) {
+      window.NativeUpdater.performHaptic(kind);
+      return;
+    }
+  } catch (err) {
+    // Fallback to web Vibration API
+  }
+
   try {
     if (
       typeof navigator !== 'undefined' &&
       typeof navigator.vibrate === 'function' &&
       (!navigator.userActivation || navigator.userActivation.hasBeenActive)
     ) {
-      navigator.vibrate(duration);
+      navigator.vibrate(ms);
     }
   } catch (err) {
     // Non-blocking fallback for platforms without vibration hardware
   }
+}
+
+// Instant mobile press feedback helper (.is-pressed for 120ms on quick taps)
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      const target = e.target?.closest?.(
+        'button, .bottom-nav-item, .project-card.is-clickable, .claim-card.is-clickable, .recurring-card, .record-row, .budget-fund-row',
+      );
+      if (!target || target.disabled) return;
+      target.classList.add('is-pressed');
+      clearTimeout(target._pressedTimer);
+      target._pressedTimer = setTimeout(() => {
+        target.classList.remove('is-pressed');
+      }, 120);
+    },
+    { passive: true },
+  );
 }
 
 /**

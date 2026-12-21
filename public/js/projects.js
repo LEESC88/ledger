@@ -4,29 +4,32 @@
 // 13. PROJECTS, SINKING FUNDS & SPLIT BILL CLAIMS MODULE
 // ============================================================================
 
+function getActiveStorageUserKey() {
+  return (
+    state.user?.id ||
+    localStorage.getItem('ledger_last_active_user_id') ||
+    'guest'
+  );
+}
+
 function getProjectsStorageKey() {
-  const userKey = state.user?.id || 'guest';
-  return `ledger_projects_${userKey}`;
+  return `ledger_projects_${getActiveStorageUserKey()}`;
 }
 
 function getDeletedProjectsStorageKey() {
-  const userKey = state.user?.id || 'guest';
-  return `ledger_deleted_projects_${userKey}`;
+  return `ledger_deleted_projects_${getActiveStorageUserKey()}`;
 }
 
 function getClaimsStorageKey() {
-  const userKey = state.user?.id || 'guest';
-  return `ledger_claims_${userKey}`;
+  return `ledger_claims_${getActiveStorageUserKey()}`;
 }
 
 function getDeletedClaimsStorageKey() {
-  const userKey = state.user?.id || 'guest';
-  return `ledger_deleted_claims_${userKey}`;
+  return `ledger_deleted_claims_${getActiveStorageUserKey()}`;
 }
 
 function getBudgetTopUpsStorageKey() {
-  const userKey = state.user?.id || 'guest';
-  return `ledger_budget_topups_${userKey}`;
+  return `ledger_budget_topups_${getActiveStorageUserKey()}`;
 }
 
 function getDeletedIdsSet(storageKey) {
