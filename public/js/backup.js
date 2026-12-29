@@ -4,7 +4,79 @@
 // Phase 1: Full JSON Backup Export, Import Restore & Rollback Safety Net
 // ============================================================================
 
-const PRE_IMPORT_ROLLBACK_KEY = 'ledger_pre_import_backup';
+function getCurrentRollbackOwnerId() {
+  return state.user?.id || 'guest';
+}
+
+function getPreImportRollbackKey(userId = getCurrentRollbackOwnerId()) {
+  return `ledger_pre_import_backup_${userId || 'guest'}`;
+}
+
+function saveOwnedRollbackSnapshot() {
+  const ownerUserId = getCurrentRollbackOwnerId();
+  const key = getPreImportRollbackKey(ownerUserId);
+  try {
+    const preBackup = {
+      ...buildBackupSnapshotPayload(),
+      ownerUserId,
+    };
+    localStorage.setItem(key, JSON.stringify(preBackup));
+    // Read-back verification gate before allowing destructive overwrite
+    const rawReadBack = localStorage.getItem(key);
+    if (!rawReadBack) return false;
+    const parsed = JSON.parse(rawReadBack);
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      parsed.ownerUserId !== ownerUserId
+    ) {
+      return false;
+    }
+    const validated =
+      typeof window !== 'undefined'
+        ? window.LedgerDomain?.validateBackupSnapshot?.(parsed)
+        : null;
+    if (validated && !validated.valid) return false;
+    return Boolean(parsed.data && Array.isArray(parsed.data.records));
+  } catch (quotaErr) {
+    console.warn(
+      'Could not save or verify pre-import rollback snapshot:',
+      quotaErr,
+    );
+    return false;
+  }
+}
+
+function readOwnedRollbackSnapshot() {
+  const ownerUserId = getCurrentRollbackOwnerId();
+  const key = getPreImportRollbackKey(ownerUserId);
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.ownerUserId !== 'string' ||
+      parsed.ownerUserId !== ownerUserId
+    ) {
+      return null;
+    }
+    const validated =
+      typeof window !== 'undefined'
+        ? window.LedgerDomain?.validateBackupSnapshot?.(parsed)
+        : null;
+    if (validated && !validated.valid) return null;
+    return {
+      key,
+      ownerUserId,
+      snapshot: validated ? validated.snapshot : parsed,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
 let isJsonBackupBusy = false;
 let pendingJsonBackup = null;
 
@@ -55,7 +127,7 @@ function buildBackupSnapshotPayload(scope = { type: 'all', value: null }) {
   const appVersion =
     typeof APP_VERSION === 'string'
       ? APP_VERSION
-      : document.getElementById('appVersionBadge')?.textContent?.replace(/^v/i, '') || '1.7.5';
+      : document.getElementById('appVersionBadge')?.textContent?.replace(/^v/i, '') || '1.7.6';
   const rawData = {
     records: Array.isArray(state.records) ? state.records : [],
     budgets: collectAllBudgetsFromStorage(),
@@ -182,10 +254,7 @@ function closeJsonExportModal() {
 function updateUndoJsonRestoreVisibility() {
   const undoBtn = document.getElementById('undoJsonRestoreBtn');
   if (!undoBtn) return;
-  let hasRollback = false;
-  try {
-    hasRollback = Boolean(localStorage.getItem(PRE_IMPORT_ROLLBACK_KEY));
-  } catch (e) {}
+  const hasRollback = Boolean(readOwnedRollbackSnapshot());
   undoBtn.classList.toggle('hidden', !hasRollback);
 }
 
@@ -410,20 +479,24 @@ function mergeBudgetTopUpsMap(localMap, incomingMap) {
 }
 
 async function applyBackupSnapshot(snapshot, mode = 'merge', options = {}) {
-  if (isJsonBackupBusy) return;
+  if (isJsonBackupBusy) return { ok: false, busy: true };
   setJsonBackupBusy(true);
   try {
     const userKey = state.user?.id || 'guest';
     const mergeFn = window.LedgerDomain?.mergeBackupCollection;
     const incoming = snapshot.data;
 
-    // 1. Save local rollback snapshot before overwrite
+    // 1. Save & read-back verify per-account rollback snapshot before overwrite
     if (mode === 'overwrite' && !options.skipRollbackSave) {
-      try {
-        const preBackup = buildBackupSnapshotPayload();
-        localStorage.setItem(PRE_IMPORT_ROLLBACK_KEY, JSON.stringify(preBackup));
-      } catch (quotaErr) {
-        console.warn('Could not save pre-import rollback snapshot:', quotaErr);
+      const rollbackSaved = saveOwnedRollbackSnapshot();
+      if (!rollbackSaved) {
+        showToast(
+          state.lang === 'zh'
+            ? '无法保存回滚快照，已中止覆盖恢复以保护现有数据'
+            : 'Could not save rollback snapshot; overwrite aborted to protect existing data',
+          true,
+        );
+        return { ok: false, aborted: true };
       }
     }
 
@@ -573,6 +646,16 @@ async function applyBackupSnapshot(snapshot, mode = 'merge', options = {}) {
           },
           mode,
         )
+        .then((syncRes) => {
+          if (syncRes && syncRes.partial) {
+            showToast(
+              state.lang === 'zh'
+                ? '部分云端数据写入失败，已跳过云端清理以防误删，回滚快照已保留'
+                : 'Some cloud batches failed; skipped cloud cleanup to prevent data loss and kept rollback snapshot',
+              true,
+            );
+          }
+        })
         .catch((syncErr) => {
           console.warn('Background cloud backup sync warning:', syncErr);
         });
@@ -587,12 +670,14 @@ async function applyBackupSnapshot(snapshot, mode = 'merge', options = {}) {
           ? `备份恢复成功（共 ${nextRecords.length} 条账单）`
           : `Backup restored (${nextRecords.length} records)`,
     );
+    return { ok: true };
   } catch (err) {
     console.error('applyBackupSnapshot failed:', err);
     showToast(
       state.lang === 'zh' ? '恢复备份失败，未清空原有数据' : 'Restore failed; existing data kept intact',
       true,
     );
+    return { ok: false, error: err };
   } finally {
     setJsonBackupBusy(false);
   }
@@ -601,28 +686,30 @@ async function applyBackupSnapshot(snapshot, mode = 'merge', options = {}) {
 async function undoLastJsonRestore() {
   if (isJsonBackupBusy) return;
   try {
-    const raw = localStorage.getItem(PRE_IMPORT_ROLLBACK_KEY);
-    if (!raw) {
+    const ownedRollback = readOwnedRollbackSnapshot();
+    if (!ownedRollback) {
       updateUndoJsonRestoreVisibility();
+      const raw = localStorage.getItem(getPreImportRollbackKey());
+      if (raw) {
+        showToast(
+          state.lang === 'zh'
+            ? '回滚快照已损坏或不属于当前账号'
+            : 'Rollback snapshot is invalid or belongs to another account',
+          true,
+        );
+      }
       return;
     }
-    const parsed = JSON.parse(raw);
-    const validated = window.LedgerDomain?.validateBackupSnapshot?.(parsed);
-    if (!validated || !validated.valid) {
-      showToast(
-        state.lang === 'zh' ? '回滚快照已损坏或不可用' : 'Rollback snapshot is unavailable',
-        true,
-      );
-      return;
-    }
-    await applyBackupSnapshot(validated.snapshot, 'overwrite', {
+    const result = await applyBackupSnapshot(ownedRollback.snapshot, 'overwrite', {
       skipRollbackSave: true,
       isUndo: true,
     });
-    try {
-      localStorage.removeItem(PRE_IMPORT_ROLLBACK_KEY);
-    } catch (storageErr) {
-      console.warn('Could not clear rollback snapshot key:', storageErr);
+    if (result?.ok) {
+      try {
+        localStorage.removeItem(ownedRollback.key);
+      } catch (storageErr) {
+        console.warn('Could not clear rollback snapshot key:', storageErr);
+      }
     }
     updateUndoJsonRestoreVisibility();
   } catch (err) {

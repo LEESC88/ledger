@@ -48,7 +48,55 @@ function computeMonthlySummary(records, month = 'all') {
 }
 
 /**
- * 2. 计算月度预算池、剩余额度与三段式告警状态
+ * 1b. 计算首页 KPI 日常 / 全口径双视角拆分与动态现金流语义状态
+ */
+function computeKpiBreakdown(records, month = 'all', scope = 'daily') {
+  const normalizedScope = scope === 'all' ? 'all' : 'daily';
+  const list = (Array.isArray(records) ? records : []).filter((r) =>
+    month === 'all'
+      ? true
+      : Boolean(r?.date && String(r.date).startsWith(month)),
+  );
+
+  let income = 0;
+  let dailyExpense = 0;
+  let projectExpense = 0;
+
+  for (const r of list) {
+    const amt = Math.abs(parseFloat(r?.amount) || 0);
+    if (r?.type === 'income') {
+      income += amt;
+    } else if (isProjectLinkedRecord(r)) {
+      projectExpense += amt;
+    } else {
+      dailyExpense += amt;
+    }
+  }
+
+  const roundedIncome = roundCurrency(income);
+  const roundedDaily = roundCurrency(dailyExpense);
+  const roundedProject = roundCurrency(projectExpense);
+  const totalExpense = roundCurrency(roundedDaily + roundedProject);
+  const activeExpense =
+    normalizedScope === 'all' ? totalExpense : roundedDaily;
+  const netFlow = roundCurrency(roundedIncome - activeExpense);
+  const flowStatus =
+    netFlow > 0 ? 'surplus' : netFlow < 0 ? 'deficit' : 'balanced';
+
+  return {
+    scope: normalizedScope,
+    income: roundedIncome,
+    dailyExpense: roundedDaily,
+    projectExpense: roundedProject,
+    totalExpense,
+    activeExpense,
+    netFlow,
+    flowStatus,
+  };
+}
+
+/**
+ * 2. 计算月度预算池、剩余额度与三段式告警状态（严格按真实金额判定 + 统一 80% 预警线）
  */
 function computeBudgetPool({
   baseBudget = 3000,
@@ -71,12 +119,25 @@ function computeBudgetPool({
   const topupUsed = roundCurrency(Math.abs(parseFloat(topupSpent) || 0));
   const totalUsed = roundCurrency(spent + recurring + topupUsed);
   const remaining = roundCurrency(effectiveBudget - totalUsed);
+  const isOverBudget = totalUsed > effectiveBudget;
+  const isExactLimit = effectiveBudget > 0 && totalUsed === effectiveBudget;
+  const rawUsageRatio =
+    effectiveBudget > 0
+      ? totalUsed / effectiveBudget
+      : totalUsed > 0
+        ? Infinity
+        : 0;
   const usagePercent =
     effectiveBudget > 0
       ? roundCurrency((totalUsed / effectiveBudget) * 100)
       : totalUsed > 0
         ? 100
         : 0;
+  const displayPercent = isOverBudget
+    ? Math.max(100, Math.round(usagePercent))
+    : isExactLimit
+      ? 100
+      : Math.min(99, Math.round(usagePercent));
   const recurringPct =
     effectiveBudget > 0
       ? Math.min(100, roundCurrency((recurring / effectiveBudget) * 100))
@@ -101,8 +162,11 @@ function computeBudgetPool({
       : topupUsed > 0
         ? Math.max(0, roundCurrency(100 - recurringPct - dailyPct))
         : 0;
-  const status =
-    usagePercent > 100 ? 'danger' : usagePercent >= 80 ? 'warning' : 'normal';
+  const status = isOverBudget
+    ? 'danger'
+    : rawUsageRatio >= 0.8
+      ? 'warning'
+      : 'normal';
   return {
     effectiveBudget,
     spent,
@@ -111,10 +175,54 @@ function computeBudgetPool({
     totalUsed,
     remaining,
     usagePercent,
+    displayPercent,
+    isOverBudget,
+    isExactLimit,
     recurringPct,
     dailyPct,
     topupPct,
     status,
+  };
+}
+
+/**
+ * 2b. 计算「所有月份」模式下的累计基础预算（按账单实际涉及的不重复 YYYY-MM 月数逐月累加）
+ */
+function computeAllMonthsBudgetLimit(
+  records,
+  monthlyBudgetsMap = {},
+  defaultBudget = 3000,
+) {
+  const fallback = Math.max(0, roundCurrency(parseFloat(defaultBudget) || 0));
+  const map =
+    monthlyBudgetsMap && typeof monthlyBudgetsMap === 'object'
+      ? monthlyBudgetsMap
+      : {};
+  const months = new Set();
+  (Array.isArray(records) ? records : []).forEach((r) => {
+    const monthStr = r?.date ? String(r.date).slice(0, 7) : '';
+    if (/^\d{4}-\d{2}$/.test(monthStr)) {
+      months.add(monthStr);
+    }
+  });
+  if (months.size === 0) {
+    return { totalBaseBudget: fallback, monthCount: 1 };
+  }
+  let totalBaseBudget = 0;
+  for (const m of months) {
+    const raw = map[m];
+    const parsed =
+      raw !== undefined &&
+      raw !== null &&
+      raw !== '' &&
+      !Number.isNaN(Number(raw))
+        ? Math.max(0, Number(raw))
+        : fallback;
+    totalBaseBudget += parsed;
+  }
+  return {
+    totalBaseBudget: roundCurrency(totalBaseBudget),
+    monthCount: months.size,
   };
 }
 
@@ -872,7 +980,9 @@ function deriveAppearanceTokens(config = {}, resolvedTheme = 'dark') {
 const LedgerDomain = {
   roundCurrency,
   computeMonthlySummary,
+  computeKpiBreakdown,
   computeBudgetPool,
+  computeAllMonthsBudgetLimit,
   computeStreak,
   computeSplitBill,
   computeProjectProgress,
@@ -903,7 +1013,9 @@ const LedgerDomain = {
 export {
   roundCurrency,
   computeMonthlySummary,
+  computeKpiBreakdown,
   computeBudgetPool,
+  computeAllMonthsBudgetLimit,
   computeStreak,
   computeSplitBill,
   computeProjectProgress,

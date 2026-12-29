@@ -441,6 +441,7 @@ body {
    Privacy Anti-Peeking Blur Filter (Mask sensitive financial numbers)
    ========================================================================== */
 body.privacy-active .kpi-mini-val,
+body.privacy-active .kpi-mini-subnote,
 body.privacy-active .col-amount,
 body.privacy-active .timeline-sum,
 body.privacy-active #budgetSpentVal,
@@ -481,6 +482,7 @@ body.privacy-active #categoryChart {
 
 /* Hover or Touch to Temporarily Peek at a Specific Amount */
 body.privacy-active .kpi-mini-val:hover,
+body.privacy-active .kpi-mini-subnote:hover,
 body.privacy-active .col-amount:hover,
 body.privacy-active .timeline-sum:hover,
 body.privacy-active #budgetSpentVal:hover,
@@ -546,6 +548,26 @@ body.privacy-active #categoryChart:hover {
 .sync-pill-online .sync-status-dot {
   background: #10b981;
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+}
+
+.sync-pill-pending {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #d97706;
+}
+.sync-pill-pending .sync-status-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22);
+}
+
+.sync-pill-failed {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.42);
+  color: #dc2626;
+}
+.sync-pill-failed .sync-status-dot {
+  background: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22);
 }
 
 .sync-pill-offline {

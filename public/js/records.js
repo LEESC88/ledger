@@ -1287,6 +1287,11 @@ async function handleRecordSubmit(e) {
   const account_name =
     elements.selectedAccountInput?.value || state.selectedAccount || 'Cash';
 
+  const submitDraftId =
+    typeof generateStableDraftId === 'function'
+      ? generateStableDraftId()
+      : `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
   const payload = {
     type: state.currentType,
     amount,
@@ -1427,8 +1432,24 @@ async function handleRecordSubmit(e) {
   };
 
   if (!navigator.onLine) {
-    const draftRecord = saveOfflineRecord(payload);
-    attachOfflineRecurringIfNeeded(draftRecord);
+    isSubmittingRecord = true;
+    try {
+      if (elements.submitBtn) {
+        elements.submitBtn.disabled = true;
+        elements.submitBtn.style.opacity = '0.7';
+      }
+      const draftRecord = saveOfflineRecord({
+        ...payload,
+        _draftId: submitDraftId,
+      });
+      attachOfflineRecurringIfNeeded(draftRecord);
+    } finally {
+      isSubmittingRecord = false;
+      if (elements.submitBtn) {
+        elements.submitBtn.disabled = false;
+        elements.submitBtn.style.opacity = '1';
+      }
+    }
     return;
   }
 
@@ -1744,8 +1765,16 @@ async function handleRecordSubmit(e) {
           state.records = (state.records || []).filter(
             (r) => String(r.id) !== String(tempId),
           );
-          const draftRecord = saveOfflineRecord(payload);
-          attachOfflineRecurringIfNeeded(draftRecord);
+          const draftRecord = saveOfflineRecord({
+            ...payload,
+            _draftId: submitDraftId,
+          });
+          if (draftRecord) {
+            attachOfflineRecurringIfNeeded(draftRecord);
+          } else {
+            calculateLocalSummaryMetrics();
+            if (state.activePage === 'ledger') renderTable();
+          }
         } else {
           state.records = (state.records || []).filter(
             (r) => String(r.id) !== String(tempId),
@@ -1764,7 +1793,10 @@ async function handleRecordSubmit(e) {
       err.message?.includes('Failed to fetch') ||
       err.message?.includes('NetworkError')
     ) {
-      const draftRecord = saveOfflineRecord(payload);
+      const draftRecord = saveOfflineRecord({
+        ...payload,
+        _draftId: submitDraftId,
+      });
       attachOfflineRecurringIfNeeded(draftRecord);
       triggerHaptic(15);
     } else {

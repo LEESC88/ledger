@@ -403,14 +403,47 @@
            PAGE 1: LEDGER HOME (Compact Summary Strip + Transaction List)
            ================================================================= -->
         <section id="pageLedger" class="app-page active" data-page="ledger">
+          <!-- KPI Cash Flow Scope Toggle -->
+          <div class="kpi-scope-bar">
+            <span class="kpi-scope-caption" data-i18n="kpi_scope_label"
+              >Cash Flow Scope</span
+            >
+            <div
+              id="kpiScopeToggle"
+              class="kpi-scope-toggle"
+              role="group"
+              aria-label="KPI Scope"
+            >
+              <button
+                type="button"
+                class="kpi-scope-btn active"
+                data-kpi-scope="daily"
+                aria-pressed="true"
+                data-i18n="kpi_scope_daily"
+              >
+                Daily
+              </button>
+              <button
+                type="button"
+                class="kpi-scope-btn"
+                data-kpi-scope="all"
+                aria-pressed="false"
+                data-i18n="kpi_scope_all"
+              >
+                All
+              </button>
+            </div>
+          </div>
+
           <!-- Compact 3-Column KPI Strip -->
           <div class="compact-kpi-strip">
-            <div class="kpi-mini-card kpi-mini-balance">
-              <span class="kpi-mini-label" data-i18n="net_balance"
-                >Net Balance</span
-              >
-              <div class="kpi-mini-val">
-                <span class="currency-sym">RM</span>
+            <div
+              id="kpiBalanceCard"
+              class="kpi-mini-card kpi-mini-balance kpi-flow-balanced"
+            >
+              <span id="netBalanceLabel" class="kpi-mini-label">Balanced</span>
+              <div id="netBalanceValWrap" class="kpi-mini-val">
+                <span id="netBalanceCurrencySym" class="currency-sym">RM</span>
                 <span id="netBalanceValue">0.00</span>
               </div>
             </div>
@@ -430,6 +463,10 @@
                 <span class="currency-sym">&minus;RM</span>
                 <span id="totalExpenseValue">0.00</span>
               </div>
+              <span
+                id="expenseScopeSubnote"
+                class="kpi-mini-subnote hidden"
+              ></span>
             </div>
           </div>
 
@@ -1773,7 +1810,7 @@
                       >Application Version</span
                     >
                     <span id="appVersionBadge" class="version-badge"
-                      >v1.7.5</span
+                      >v1.7.6</span
                     >
                   </div>
                   <p
@@ -2517,7 +2554,7 @@
                   App Update Available
                 </h3>
                 <p class="modal-subtitle">
-                  <span id="inAppUpdateVersionBadge">v1.7.5</span>
+                  <span id="inAppUpdateVersionBadge">v1.7.6</span>
                 </p>
               </div>
             </div>
@@ -4853,7 +4890,7 @@
               />
               <div class="json-mode-copy">
                 <strong data-i18n="json_mode_overwrite_title">Full Overwrite</strong>
-                <span data-i18n="json_mode_overwrite_desc">Replace local data with this backup (auto-saves a local rollback snapshot first)</span>
+                <span data-i18n="json_mode_overwrite_desc">Replace both local and cloud data with this backup (auto-saves and verifies a local rollback snapshot first)</span>
               </div>
             </label>
           </div>
@@ -4872,7 +4909,7 @@
           >
             <input type="checkbox" id="jsonOverwriteConfirmCheck" />
             <span data-i18n="json_overwrite_confirm_text">
-              I understand this will replace my current local data with the backup file
+              I understand this will overwrite both my current local and cloud data with the backup file
             </span>
           </label>
 

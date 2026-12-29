@@ -87,14 +87,26 @@ function getRecurringItemYearTotal(item, yearStr) {
   );
 }
 
-function getActiveRecurringTotal() {
+function getActiveRecurringTotal(monthScope = null) {
   if (
     !Array.isArray(state.recurringItems) ||
     state.recurringItems.length === 0
   ) {
     loadRecurringItems();
   }
-  const monthKey = getRecurringCurrentMonthKey();
+  if (monthScope === 'all') {
+    return Number(
+      (state.recurringItems || [])
+        .reduce((sum, item) => {
+          const entries = normalizeRecurringEntries(item?.entries);
+          return (
+            sum + entries.reduce((acc, e) => acc + (Number(e.amount) || 0), 0)
+          );
+        }, 0)
+        .toFixed(2),
+    );
+  }
+  const monthKey = monthScope || getRecurringCurrentMonthKey();
   return Number(
     (state.recurringItems || [])
       .reduce(

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'monetax-cache-v1.7.5';
+const CACHE_NAME = 'monetax-cache-v1.7.6';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

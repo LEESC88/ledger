@@ -116,7 +116,19 @@ async function init() {
     setEntryType('income');
   });
 
-  // 7. Filter tabs
+  // 7. Filter tabs & KPI Cash Flow Scope Toggle
+  if (typeof syncKpiScopeButtons === 'function') {
+    syncKpiScopeButtons();
+  }
+  (elements.kpiScopeBtns || []).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      triggerHaptic(8);
+      if (typeof setKpiScope === 'function') {
+        setKpiScope(btn.dataset.kpiScope);
+      }
+    });
+  });
+
   elements.filterTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
       triggerHaptic(8);
@@ -571,7 +583,10 @@ async function init() {
       showToast(t('sync_offline'), true);
       return;
     }
-    if (getTotalPendingSyncCount() > 0) {
+    if (
+      getTotalPendingSyncCount() > 0 ||
+      Number(state.lastSyncFailedCount || 0) > 0
+    ) {
       syncOfflineDrafts();
     } else {
       showToast(t('sync_synced'));

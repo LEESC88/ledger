@@ -7,7 +7,7 @@
  * ============================================================================
  */
 // Current Client Release Version
-const APP_VERSION = '1.7.5';
+const APP_VERSION = '1.7.6';
 
 // Default BaaS Cloud Configuration (Decoded from safe payload, overridable by window.__ENV__)
 const SUPABASE_DEFAULT_CONFIG = {
@@ -201,6 +201,7 @@ let state = {
   monthlyBudget: 3000,
   isOnline: navigator.onLine,
   isSyncing: false,
+  lastSyncFailedCount: 0,
   records: [],
   summary: null,
   projects: [],
@@ -232,6 +233,8 @@ let state = {
   editingRecordId: null,
   pendingReceiptDataUrl: null,
   pendingReceiptSizeKb: 0,
+  kpiScope:
+    localStorage.getItem('ledger_kpi_scope') === 'all' ? 'all' : 'daily',
   isPrivacyMode: localStorage.getItem('ledger_privacy_mode') === 'true',
   dirtyViews: {
     ledger: false,
@@ -345,9 +348,15 @@ const elements = {
   recordsTbody: document.getElementById('recordsTbody'),
   emptyState: document.getElementById('emptyState'),
   filterTabs: document.querySelectorAll('.tab-btn'),
+  kpiBalanceCard: document.getElementById('kpiBalanceCard'),
+  netBalanceLabel: document.getElementById('netBalanceLabel'),
+  netBalanceValWrap: document.getElementById('netBalanceValWrap'),
+  netBalanceCurrencySym: document.getElementById('netBalanceCurrencySym'),
   netBalanceValue: document.getElementById('netBalanceValue'),
   totalIncomeValue: document.getElementById('totalIncomeValue'),
   totalExpenseValue: document.getElementById('totalExpenseValue'),
+  expenseScopeSubnote: document.getElementById('expenseScopeSubnote'),
+  kpiScopeBtns: document.querySelectorAll('.kpi-scope-btn'),
   balanceTrendBadge: document.getElementById('balanceTrendBadge'),
   exportCsvBtn: document.getElementById('exportCsvBtn'),
   chartEmptyOverlay: document.getElementById('chartEmptyOverlay'),
@@ -960,9 +969,13 @@ function setAppLanguage(lang) {
   updateRetentionDropdownLabels();
   evaluateRetentionEligible();
   if (state.summary) {
-    updateSummaryStatusBadge(state.summary.netBalance);
-    renderCategoryChart(state.summary.categoryBreakdown);
-    updateDailySpendingTrend();
+    if (typeof calculateLocalSummaryMetrics === 'function') {
+      calculateLocalSummaryMetrics();
+    } else {
+      updateSummaryStatusBadge(state.summary.netBalance);
+      renderCategoryChart(state.summary.categoryBreakdown);
+      updateDailySpendingTrend();
+    }
   }
 }
 
@@ -1350,6 +1363,27 @@ function formatNumber(amount) {
   });
 }
 
+function syncKpiScopeButtons() {
+  const scope = state.kpiScope === 'all' ? 'all' : 'daily';
+  (elements.kpiScopeBtns || []).forEach((btn) => {
+    const isActive = btn.dataset.kpiScope === scope;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  });
+}
+
+function setKpiScope(scope) {
+  const normalized = scope === 'all' ? 'all' : 'daily';
+  state.kpiScope = normalized;
+  try {
+    localStorage.setItem('ledger_kpi_scope', normalized);
+  } catch (e) {}
+  syncKpiScopeButtons();
+  if (typeof calculateLocalSummaryMetrics === 'function') {
+    calculateLocalSummaryMetrics();
+  }
+}
+
 /**
  * Update all currency symbols across the UI
  */
@@ -1367,7 +1401,11 @@ function updateCurrencySymbols() {
       el.textContent = sym;
     }
   });
-  fitKpiMiniValues();
+  if (typeof renderKpiStrip === 'function' && state.summary?.kpiBreakdown) {
+    renderKpiStrip(state.summary.kpiBreakdown);
+  } else {
+    fitKpiMiniValues();
+  }
 }
 
 /**

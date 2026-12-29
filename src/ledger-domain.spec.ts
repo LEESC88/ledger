@@ -64,6 +64,9 @@ describe('LedgerDomain (Pure Financial Calculations)', () => {
       totalUsed: 850,
       remaining: 150,
       usagePercent: 85,
+      displayPercent: 85,
+      isOverBudget: false,
+      isExactLimit: false,
       recurringPct: 0,
       dailyPct: 85,
       topupPct: 0,
@@ -110,7 +113,8 @@ describe('LedgerDomain (Pure Financial Calculations)', () => {
       totalExpense: 50,
     });
     expect(over.usagePercent).toBe(100);
-    expect(over.status).toBe('warning');
+    expect(over.isOverBudget).toBe(true);
+    expect(over.status).toBe('danger');
   });
 
   it('computes consecutive streak with today/yesterday anchors and breaks', () => {
@@ -591,5 +595,169 @@ describe('LedgerDomain (Pure Financial Calculations)', () => {
     expect(lightCustom.tokens['--on-accent']).toBe('#ffffff');
     expect(lightCustom.tokens['--text-primary']).toBe('#0f172a');
     expect(lightCustom.tokens['--brand-cyan']).toBe('#1d4ed8');
+  });
+
+  it('v1.7.6 #05: enforces exact-amount budget boundaries and unified 80% warning threshold', () => {
+    const cases = [
+      {
+        expense: 2399.99,
+        status: 'normal',
+        isOverBudget: false,
+        isExactLimit: false,
+        remaining: 600.01,
+        displayPercent: 80,
+      },
+      {
+        expense: 2400,
+        status: 'warning',
+        isOverBudget: false,
+        isExactLimit: false,
+        remaining: 600,
+        displayPercent: 80,
+      },
+      {
+        expense: 2990,
+        status: 'warning',
+        isOverBudget: false,
+        isExactLimit: false,
+        remaining: 10,
+        displayPercent: 99,
+      },
+      {
+        expense: 2999.99,
+        status: 'warning',
+        isOverBudget: false,
+        isExactLimit: false,
+        remaining: 0.01,
+        displayPercent: 99,
+      },
+      {
+        expense: 3000,
+        status: 'warning',
+        isOverBudget: false,
+        isExactLimit: true,
+        remaining: 0,
+        displayPercent: 100,
+      },
+      {
+        expense: 3000.01,
+        status: 'danger',
+        isOverBudget: true,
+        isExactLimit: false,
+        remaining: -0.01,
+        displayPercent: 100,
+      },
+    ];
+
+    for (const c of cases) {
+      const pool = domain.computeBudgetPool({
+        baseBudget: 3000,
+        totalExpense: c.expense,
+      });
+      expect(pool.status).toBe(c.status);
+      expect(pool.isOverBudget).toBe(c.isOverBudget);
+      expect(pool.isExactLimit).toBe(c.isExactLimit);
+      expect(pool.remaining).toBe(c.remaining);
+      expect(pool.displayPercent).toBe(c.displayPercent);
+    }
+  });
+
+  it('v1.7.6 #06: accumulates all-months budget limit across distinct record months', () => {
+    const records = [
+      { date: '2026-11-05', type: 'expense', amount: 1000 },
+      { date: '2026-11-20', type: 'expense', amount: 800 },
+      { date: '2026-12-03', type: 'expense', amount: 1800 },
+    ];
+    const multi = domain.computeAllMonthsBudgetLimit(records, {}, 3000);
+    expect(multi).toEqual({ totalBaseBudget: 6000, monthCount: 2 });
+
+    const pool = domain.computeBudgetPool({
+      baseBudget: multi.totalBaseBudget,
+      totalExpense: 3600,
+    });
+    expect(pool.displayPercent).toBe(60);
+    expect(pool.remaining).toBe(2400);
+    expect(pool.status).toBe('normal');
+
+    const withOverride = domain.computeAllMonthsBudgetLimit(
+      records,
+      { '2026-11': 2500 },
+      3000,
+    );
+    expect(withOverride).toEqual({ totalBaseBudget: 5500, monthCount: 2 });
+
+    expect(domain.computeAllMonthsBudgetLimit([], {}, 3000)).toEqual({
+      totalBaseBudget: 3000,
+      monthCount: 1,
+    });
+  });
+
+  it('v1.7.6 KPI: splits daily vs all-scope expenses and computes dynamic cash flow semantics', () => {
+    const records = [
+      { date: '2026-12-01', type: 'income', amount: 630, category: 'Salary' },
+      {
+        date: '2026-12-05',
+        type: 'expense',
+        amount: 400,
+        category: 'Food & Dining',
+        note: 'Lunch',
+      },
+      {
+        date: '2026-12-08',
+        type: 'expense',
+        amount: 200,
+        category: 'Shopping',
+        project_id: 'proj-1',
+        note: 'Camera gear',
+      },
+      {
+        date: '2026-12-10',
+        type: 'expense',
+        amount: 179,
+        category: 'Shopping',
+        note: '[专款 · 购物用] 耳机',
+      },
+    ];
+
+    const daily = domain.computeKpiBreakdown(records, '2026-12', 'daily');
+    expect(daily).toEqual({
+      scope: 'daily',
+      income: 630,
+      dailyExpense: 400,
+      projectExpense: 379,
+      totalExpense: 779,
+      activeExpense: 400,
+      netFlow: 230,
+      flowStatus: 'surplus',
+    });
+
+    const all = domain.computeKpiBreakdown(records, '2026-12', 'all');
+    expect(all).toEqual({
+      scope: 'all',
+      income: 630,
+      dailyExpense: 400,
+      projectExpense: 379,
+      totalExpense: 779,
+      activeExpense: 779,
+      netFlow: -149,
+      flowStatus: 'deficit',
+    });
+
+    const balanced = domain.computeKpiBreakdown(
+      [
+        { date: '2026-12-01', type: 'income', amount: 400 },
+        { date: '2026-12-02', type: 'expense', amount: 400 },
+        {
+          date: '2026-12-03',
+          type: 'expense',
+          amount: 120,
+          project_id: 'proj-2',
+        },
+      ],
+      '2026-12',
+      'daily',
+    );
+    expect(balanced.netFlow).toBe(0);
+    expect(balanced.flowStatus).toBe('balanced');
   });
 });

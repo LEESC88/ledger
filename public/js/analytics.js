@@ -8,6 +8,25 @@ function getBudgetStorageKey(month) {
   return `ledger_budget_${userKey}_${month || 'default'}`;
 }
 
+function getMonthlyBudgetsMapFromStorage() {
+  const userKey = state.user?.id || 'guest';
+  const prefix = `ledger_budget_${userKey}_`;
+  const map = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(prefix)) continue;
+      const monthKey = k.slice(prefix.length);
+      if (!/^\d{4}-\d{2}$/.test(monthKey)) continue;
+      const val = Number(localStorage.getItem(k));
+      if (!Number.isNaN(val) && val >= 0) {
+        map[monthKey] = val;
+      }
+    }
+  } catch (e) {}
+  return map;
+}
+
 async function loadBudget(month) {
   const targetMonth = month === 'all' ? 'default' : month || 'default';
   const cacheKey = getBudgetStorageKey(targetMonth);
@@ -27,6 +46,32 @@ async function loadBudget(month) {
 
   try {
     if (supabaseClient) {
+      if (month === 'all') {
+        const { data: allRows, error: allErr } = await supabaseClient
+          .from('budgets')
+          .select('month, amount')
+          .eq('user_id', userId);
+        if (!allErr && Array.isArray(allRows)) {
+          allRows.forEach((row) => {
+            if (
+              row?.month &&
+              row.amount !== null &&
+              !Number.isNaN(Number(row.amount))
+            ) {
+              localStorage.setItem(
+                getBudgetStorageKey(row.month),
+                String(Number(row.amount)),
+              );
+              if (row.month === 'default') {
+                state.monthlyBudget = Number(row.amount);
+              }
+            }
+          });
+          renderBudgetTracker();
+          return;
+        }
+      }
+
       let { data, error } = await supabaseClient
         .from('budgets')
         .select('amount')
@@ -103,29 +148,50 @@ async function persistBudget(amount, month) {
 function renderBudgetTracker() {
   if (!elements.budgetTrackerBanner) return;
 
-  const baseBudget = Number(state.monthlyBudget || 3000);
-  const targetMonth =
-    state.currentMonth === 'all' ? getCurrentMonthKey() : state.currentMonth;
+  const isAllMonths = state.currentMonth === 'all';
+  const defaultKey = getBudgetStorageKey('default');
+  const cachedDefault = localStorage.getItem(defaultKey);
+  const defaultBudget =
+    cachedDefault !== null &&
+    cachedDefault !== '' &&
+    !Number.isNaN(Number(cachedDefault))
+      ? Number(cachedDefault)
+      : Number(state.monthlyBudget || 3000);
+
+  let baseBudget = Number(state.monthlyBudget || 3000);
+  let allMonthsCount = 1;
+  if (isAllMonths) {
+    const multiMonth =
+      typeof LedgerDomain?.computeAllMonthsBudgetLimit === 'function'
+        ? LedgerDomain.computeAllMonthsBudgetLimit(
+            state.records || [],
+            getMonthlyBudgetsMapFromStorage(),
+            defaultBudget,
+          )
+        : { totalBaseBudget: defaultBudget, monthCount: 1 };
+    baseBudget = multiMonth.totalBaseBudget;
+    allMonthsCount = multiMonth.monthCount;
+  }
+
+  const targetMonth = isAllMonths ? getCurrentMonthKey() : state.currentMonth;
   const budgetScopedExpense =
     typeof LedgerDomain?.computeDailyExpenseExcludingProjects === 'function'
       ? LedgerDomain.computeDailyExpenseExcludingProjects(
           state.records || [],
-          state.currentMonth === 'all' ? 'all' : targetMonth,
+          isAllMonths ? 'all' : targetMonth,
         )
       : Number(state.summary?.totalExpense || 0);
   const totalExpense = budgetScopedExpense;
   const topupSummary =
     typeof getMonthlyTopupFundSummary === 'function'
-      ? getMonthlyTopupFundSummary(
-          state.currentMonth === 'all' ? 'all' : targetMonth,
-        )
+      ? getMonthlyTopupFundSummary(isAllMonths ? 'all' : targetMonth)
       : { totalTarget: 0, totalSpent: 0 };
   const topUps = topupSummary.totalTarget || 0;
   const topupSpent = topupSummary.totalSpent || 0;
   const lockedFunds = 0;
   const recurringTotal =
     typeof getActiveRecurringTotal === 'function'
-      ? getActiveRecurringTotal()
+      ? getActiveRecurringTotal(isAllMonths ? 'all' : targetMonth)
       : 0;
   const loggedRecurring = Math.min(recurringTotal, totalExpense);
   const dailyExpense = Math.max(0, totalExpense - loggedRecurring);
@@ -154,7 +220,10 @@ function renderBudgetTracker() {
   }
 
   const budgetLimit = effectiveBudget;
-  const percentage = Math.round(budgetPool.usagePercent || 0);
+  const displayPct =
+    typeof budgetPool.displayPercent === 'number'
+      ? budgetPool.displayPercent
+      : Math.round(budgetPool.usagePercent || 0);
   const recurringBarWidth = Math.min(
     Math.max(budgetPool.recurringPct || 0, 0),
     100,
@@ -184,8 +253,11 @@ function renderBudgetTracker() {
   }
 
   if (elements.budgetPeriodLabel) {
-    elements.budgetPeriodLabel.textContent =
-      state.currentMonth === 'all' ? t('all_records') : state.currentMonth;
+    elements.budgetPeriodLabel.textContent = isAllMonths
+      ? state.lang === 'zh'
+        ? `全部记录 (${allMonthsCount} 个月)`
+        : `All Records (${allMonthsCount} mo)`
+      : state.currentMonth;
   }
   if (elements.budgetSpentVal) {
     elements.budgetSpentVal.textContent = `${sym} ${formatNumber(totalUsed)}`;
@@ -194,7 +266,7 @@ function renderBudgetTracker() {
     elements.budgetLimitVal.textContent = `${sym} ${formatNumber(budgetLimit)}`;
   }
   if (elements.budgetPctVal) {
-    elements.budgetPctVal.textContent = `${percentage}%`;
+    elements.budgetPctVal.textContent = `${displayPct}%`;
   }
 
   if (elements.budgetRecurringBar) {
@@ -216,9 +288,9 @@ function renderBudgetTracker() {
 
   const budgetBarTrack = document.getElementById('budgetBarTrack');
   if (budgetBarTrack) {
-    const ariaPct = Math.max(0, Math.min(100, Math.round(percentage)));
+    const ariaPct = Math.max(0, Math.min(100, Math.round(displayPct)));
     budgetBarTrack.setAttribute('aria-valuenow', String(ariaPct));
-    budgetBarTrack.setAttribute('aria-valuetext', `${Math.round(percentage)}%`);
+    budgetBarTrack.setAttribute('aria-valuetext', `${Math.round(displayPct)}%`);
   }
 
   elements.budgetPctVal?.classList.remove('text-warning', 'text-danger');
@@ -227,27 +299,32 @@ function renderBudgetTracker() {
     'text-danger',
   );
 
-  if (percentage >= 100) {
+  if (budgetPool.isOverBudget) {
     elements.budgetProgressBar?.classList.add('progress-danger');
     elements.budgetPctVal?.classList.add('text-danger');
     elements.budgetRemainingLabel?.classList.add('text-danger');
-    const overspend = totalUsed - budgetLimit;
+    const overspend = Math.abs(budgetPool.remaining);
     if (elements.budgetRemainingLabel) {
       elements.budgetRemainingLabel.textContent = `${t('exceeded_by')}: ${sym} ${formatNumber(overspend)}`;
     }
-  } else if (percentage >= 85) {
+  } else if (budgetPool.isExactLimit) {
     elements.budgetProgressBar?.classList.add('progress-warning');
     elements.budgetPctVal?.classList.add('text-warning');
     elements.budgetRemainingLabel?.classList.add('text-warning');
-    const remaining = budgetLimit - totalUsed;
     if (elements.budgetRemainingLabel) {
-      elements.budgetRemainingLabel.textContent = `${t('remaining')}: ${sym} ${formatNumber(remaining)}`;
+      elements.budgetRemainingLabel.textContent = t('budget_exact_limit');
+    }
+  } else if (budgetPool.status === 'warning') {
+    elements.budgetProgressBar?.classList.add('progress-warning');
+    elements.budgetPctVal?.classList.add('text-warning');
+    elements.budgetRemainingLabel?.classList.add('text-warning');
+    if (elements.budgetRemainingLabel) {
+      elements.budgetRemainingLabel.textContent = `${t('remaining')}: ${sym} ${formatNumber(budgetPool.remaining)}`;
     }
   } else {
     elements.budgetProgressBar?.classList.add('progress-normal');
-    const remaining = budgetLimit - totalUsed;
     if (elements.budgetRemainingLabel) {
-      elements.budgetRemainingLabel.textContent = `${t('remaining')}: ${sym} ${formatNumber(remaining)}`;
+      elements.budgetRemainingLabel.textContent = `${t('remaining')}: ${sym} ${formatNumber(budgetPool.remaining)}`;
     }
   }
 
